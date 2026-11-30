@@ -1,8 +1,8 @@
 # Credits
 
-VoidSteps' **code** is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
+VoidSteps' **code** is licensed under AGPL-3.0-or-later (see [LICENSE](LICENSE)).
 
-**Bundled assets are not GPL.** They are third-party works under their own terms
+**Bundled assets are not AGPL.** They are third-party works under their own terms
 and are listed here individually, with the source they came from and the licence
 they were published under.
 

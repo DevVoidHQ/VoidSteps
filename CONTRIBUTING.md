@@ -90,7 +90,7 @@ Bugs and features go in [issues](../../issues). Security reports do not: see
 
 ## Licence and the CLA
 
-Code contributions are under [GPL-3.0-or-later](LICENSE).
+Code contributions are under [AGPL-3.0-or-later](LICENSE).
 
 **First-time contributors: paste this as a comment on your pull request.**
 

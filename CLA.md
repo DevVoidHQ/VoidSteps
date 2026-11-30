@@ -2,13 +2,14 @@
 
 ## Why this exists
 
-VoidSteps is GPL-3.0-or-later. Without an agreement like this one, every
+VoidSteps is AGPL-3.0-or-later. Without an agreement like this one, every
 contributor holds copyright in their own contribution, and the project can never
 change its licence again without tracking down all of them and getting each to
 agree.
 
-That is not theoretical here. The licence has already moved once, from MIT to
-GPL-3.0, when the reasoning behind the original choice stopped being true.
+That is not theoretical here. The licence has already moved twice: from MIT to
+GPL-3.0, then to AGPL-3.0 once a hosted sync server was planned, each time
+because the reasoning behind the earlier choice stopped being true.
 
 **You keep your copyright.** This is a licence grant, not an assignment. You are
 not signing your work over. You are giving the project permission to use and

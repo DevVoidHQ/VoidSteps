@@ -4,7 +4,7 @@ version = "0.6.0"
 description = "Local-first tracker for paths, steps and routines"
 authors = ["Aneesh Bhat"]
 edition = "2021"
-license = "GPL-3.0-or-later"
+license = "AGPL-3.0-or-later"
 repository = "https://github.com/DevVoidHQ/voidsteps"
 publish = false
 
