@@ -97,7 +97,6 @@ export function useCalendarEvents(
     // Process steps
     for (const step of allSteps) {
       if (step.dueDate) addEvent(step.dueDate, "due", step);
-      if (step.startDate) addEvent(step.startDate, "start", step);
       if (step.completedAt) addEvent(toNumber(step.completedAt), "completed", step);
       if (step.failedAt) addEvent(toNumber(step.failedAt), "failed", step);
     }

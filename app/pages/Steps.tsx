@@ -1,6 +1,10 @@
 import { useState, useCallback, useMemo, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { Step } from "@/types/index";
 import { useSearchHotkey } from "@/hooks/useSearchHotkey";
+import { useDock } from "@/lib/dock";
+import { startReview } from "@/lib/review-mode";
+import { useStepDockActions } from "@/components/dock/useStepDockActions";
 
 // Shared with the Today view so the path filter stays in sync across both.
 import {
@@ -18,7 +22,8 @@ import { reportError } from "@/lib/error-store";
 import { useToast } from "@/contexts/ToastContext";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Plus, Star, Search, Calendar, Clock, CheckCircle2 } from "lucide-react";
+import { Plus, Search, CheckCircle2 } from "lucide-react";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/Tabs";
 import QuickCapture from "@/components/QuickCapture";
 import { getKeybinds, formatKeybindDisplay } from "@/lib/keybind-config";
 import { StepCard } from "@/components/StepCard";
@@ -26,12 +31,28 @@ import { filterSteps as applyStepFilters } from "@/lib/step-filters";
 import { DraggableStepList } from "@/components/DraggableStepList";
 import { EmptyState } from "@/components/ui/EmptyState";
 
+/** A quiet section label sitting on a hairline that runs across the list. */
+function SectionRule({ children }: { children: React.ReactNode }) {
+  return (
+    <h2 className="flex items-center gap-3 type-meta text-muted-foreground after:h-px after:flex-1 after:bg-border">
+      {children}
+    </h2>
+  );
+}
+
+type StepsView = "open" | "someday" | "done" | "failed";
+const STEPS_VIEWS: { id: StepsView; label: string }[] = [
+  { id: "open", label: "Open" },
+  { id: "someday", label: "Someday" },
+  { id: "done", label: "Done" },
+  { id: "failed", label: "Failed" },
+];
+
 export default function Steps() {
   const toast = useToast();
   // Steps come through the app-wide lens; paths stay whole for cards and pickers.
   const { activePaths } = useData();
-  const { activeSteps, allSteps, failedSteps, upcomingSteps, runningTimerStepIds } =
-    useLensedData();
+  const { activeSteps, allSteps, failedSteps, somedaySteps, runningTimerStepIds } = useLensedData();
 
   // Mutations
   const updateStepMutation = useUpdateStep();
@@ -62,9 +83,22 @@ export default function Steps() {
 
   // UI state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
-  const [showCompletedSteps, setShowCompletedSteps] = useState(false);
-  const [showFailedSteps, setShowFailedSteps] = useState(false);
-  const [showUpcomingSteps, setShowUpcomingSteps] = useState(true);
+  // Four views instead of show/hide sections. Lives in the URL so back and
+  // forward move between views and a view can be linked to.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const rawView = searchParams.get("view") === "upcoming" ? "someday" : searchParams.get("view");
+  const view: StepsView = STEPS_VIEWS.some((v) => v.id === rawView)
+    ? (rawView as StepsView)
+    : "open";
+  const setView = useCallback(
+    (next: StepsView) => {
+      const params = new URLSearchParams(searchParams);
+      if (next === "open") params.delete("view");
+      else params.set("view", next);
+      setSearchParams(params, { replace: true });
+    },
+    [searchParams, setSearchParams]
+  );
   const [searchQuerySteps, setSearchQuerySteps] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchHotkey(searchRef);
@@ -105,7 +139,7 @@ export default function Steps() {
     [activeSteps]
   );
 
-  const unfilteredUpcomingSteps = useMemo(() => upcomingSteps || [], [upcomingSteps]);
+  const unfilteredSomedaySteps = useMemo(() => somedaySteps || [], [somedaySteps]);
 
   const unfilteredCompletedSteps = useMemo(
     () => allSteps?.filter((s: Step) => s.completed) || [],
@@ -129,9 +163,9 @@ export default function Steps() {
     [filterSteps, unfilteredRegularSteps, searchQuerySteps, selectedPathFilterSteps]
   );
 
-  const filteredUpcomingSteps = useMemo(
-    () => filterSteps(unfilteredUpcomingSteps, searchQuerySteps, selectedPathFilterSteps),
-    [filterSteps, unfilteredUpcomingSteps, searchQuerySteps, selectedPathFilterSteps]
+  const filteredSomedaySteps = useMemo(
+    () => filterSteps(unfilteredSomedaySteps, searchQuerySteps, selectedPathFilterSteps),
+    [filterSteps, unfilteredSomedaySteps, searchQuerySteps, selectedPathFilterSteps]
   );
 
   const completedSteps = useMemo(
@@ -224,6 +258,7 @@ export default function Steps() {
         }
         if (updates.prioritizedToday !== undefined)
           updateData.prioritizedToday = updates.prioritizedToday;
+        if (updates.someday !== undefined) updateData.someday = updates.someday;
         // Handle dueDate - allow undefined to clear
         if ("dueDate" in updates) {
           updateData.dueDate = updates.dueDate ?? null;
@@ -242,22 +277,105 @@ export default function Steps() {
     [updateStepMutation, toast]
   );
 
+  const counts: Record<StepsView, number> = {
+    open: dueSteps.length + prioritySteps.length + regularSteps.length,
+    someday: filteredSomedaySteps.length,
+    done: completedSteps.length,
+    failed: failedStepsList.length,
+  };
+  const viewLabel = STEPS_VIEWS.find((v) => v.id === view)!.label;
+  const filtering = !!(searchQuerySteps || selectedPathFilterSteps);
+
+  // Dock: search, the view switch and create, plus arrow keys and clicks to
+  // select steps and act on them. Items follow the order the view renders.
+  const dockSteps = useMemo(
+    () =>
+      view === "open"
+        ? [...dueSteps, ...prioritySteps, ...regularSteps]
+        : view === "someday"
+          ? filteredSomedaySteps
+          : view === "done"
+            ? completedSteps
+            : failedStepsList,
+    [
+      view,
+      dueSteps,
+      prioritySteps,
+      regularSteps,
+      filteredSomedaySteps,
+      completedSteps,
+      failedStepsList,
+    ]
+  );
+  const stepDock = useStepDockActions(dockSteps);
+  useDock({
+    search: {
+      value: searchQuerySteps,
+      onChange: setSearchQuerySteps,
+      placeholder: `Search ${viewLabel.toLowerCase()}`,
+    },
+    menus: [
+      {
+        id: "view",
+        label: viewLabel,
+        key: "v",
+        title: "View",
+        options: STEPS_VIEWS.map((v) => ({
+          id: v.id,
+          label: v.label,
+          active: v.id === view,
+          run: () => setView(v.id),
+        })),
+      },
+    ],
+    // Review walks the list you are looking at: open steps or Someday.
+    buttons:
+      view === "open" || view === "someday"
+        ? [{ id: "review", label: "Review", key: "e", run: () => startReview(view) }]
+        : [],
+    create: { label: "New step", keyLabel: "n", run: () => setIsCreateOpen(true) },
+    items: stepDock.items,
+    actions: stepDock.actions,
+    onOpen: stepDock.onOpen,
+    noun: "steps",
+  });
+
+  const empty = (message: string, hint: string) => (
+    <EmptyState
+      icon={filtering ? Search : CheckCircle2}
+      message={filtering ? "No steps match your search" : message}
+      hint={filtering ? "Try a different search" : hint}
+    />
+  );
+
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h1 className="type-page">All steps</h1>
-        <Button onClick={() => setIsCreateOpen(true)} size="sm">
-          <Plus className="w-4 h-4 mr-2" />
-          New Step
-          <kbd className="ml-2 hidden sm:inline-flex h-5 items-center rounded bg-primary-foreground/10 px-1.5 type-kbd">
-            {formatKeybindDisplay(getKeybinds().quickCreate)}
-          </kbd>
-        </Button>
-      </div>
+      <h1 className="sr-only">Steps</h1>
 
-      {/* Search and Filter */}
-      <div className="flex flex-col space-y-2 sm:flex-row sm:space-y-0 sm:space-x-2">
-        <div className="relative flex-1">
+      {/* Small screens have no dock: title, New, view tabs and search stay here. */}
+      <div className="space-y-4 md:hidden">
+        <div className="flex items-center justify-between">
+          <p className="type-page" aria-hidden>
+            Steps
+          </p>
+          <Button onClick={() => setIsCreateOpen(true)} size="sm">
+            <Plus className="w-4 h-4 mr-2" />
+            New Step
+            <kbd className="ml-2 hidden sm:inline-flex h-5 items-center rounded bg-primary-foreground/10 px-1.5 type-kbd">
+              {formatKeybindDisplay(getKeybinds().quickCreate)}
+            </kbd>
+          </Button>
+        </div>
+        <Tabs defaultValue="open" value={view} onValueChange={(v) => setView(v as StepsView)}>
+          <TabsList>
+            {STEPS_VIEWS.map((v) => (
+              <TabsTrigger key={v.id} value={v.id}>
+                {v.label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <div className="relative">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
           <Input
             ref={searchRef}
@@ -269,15 +387,77 @@ export default function Steps() {
         </div>
       </div>
 
-      {/* Due Steps - Pinned at top */}
-      {dueSteps.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="type-section flex items-center space-x-2 text-accent-ink">
-            <Calendar className="w-5 h-5" />
-            <span>Due ({dueSteps.length})</span>
-          </h2>
+      {view === "open" && (
+        <>
+          {/* Due Steps - Pinned at top */}
+          {dueSteps.length > 0 && (
+            <div className="space-y-3">
+              <SectionRule>Due</SectionRule>
+              <div className="space-y-2">
+                {dueSteps.map((step: Step) => (
+                  <StepCard
+                    key={step._id}
+                    step={step}
+                    paths={memoizedPaths}
+                    routines={undefined}
+                    onToggle={toggleStep}
+                    onToggleFailed={toggleFailed}
+                    onDelete={deleteStep}
+                    onTogglePriority={togglePriority}
+                    onSaveEdit={updateStep}
+                    onToggleTimer={toggleTimer}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Priority Steps */}
+          {prioritySteps.length > 0 && (
+            <div className="space-y-3">
+              <SectionRule>Priority</SectionRule>
+              <DraggableStepList
+                steps={prioritySteps}
+                paths={memoizedPaths}
+                routines={undefined}
+                onReorder={handleReorder}
+                onToggle={toggleStep}
+                onToggleFailed={toggleFailed}
+                onDelete={deleteStep}
+                onTogglePriority={togglePriority}
+                onSaveEdit={updateStep}
+                onToggleTimer={toggleTimer}
+              />
+            </div>
+          )}
+
+          {/* Everything else */}
+          {regularSteps.length > 0 && (
+            <div className="space-y-3">
+              <SectionRule>Everything else</SectionRule>
+              <DraggableStepList
+                steps={regularSteps}
+                paths={memoizedPaths}
+                routines={undefined}
+                onReorder={handleReorder}
+                onToggle={toggleStep}
+                onToggleFailed={toggleFailed}
+                onDelete={deleteStep}
+                onTogglePriority={togglePriority}
+                onSaveEdit={updateStep}
+                onToggleTimer={toggleTimer}
+              />
+            </div>
+          )}
+
+          {counts.open === 0 && empty("No open steps", "Press n to add one")}
+        </>
+      )}
+
+      {view === "someday" &&
+        (counts.someday > 0 ? (
           <div className="space-y-2">
-            {dueSteps.map((step: Step) => (
+            {filteredSomedaySteps.map((step: Step) => (
               <StepCard
                 key={step._id}
                 step={step}
@@ -292,127 +472,34 @@ export default function Steps() {
               />
             ))}
           </div>
-        </div>
-      )}
+        ) : (
+          empty("Nothing in Someday", "Press 0 on a step to park it here, with no date")
+        ))}
 
-      {/* Priority Steps */}
-      {prioritySteps.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="type-section flex items-center space-x-2">
-            <Star className="w-5 h-5 fill-primary text-primary" />
-            <span>Priority</span>
-          </h2>
-          <DraggableStepList
-            steps={prioritySteps}
-            paths={memoizedPaths}
-            routines={undefined}
-            onReorder={handleReorder}
-            onToggle={toggleStep}
-            onToggleFailed={toggleFailed}
-            onDelete={deleteStep}
-            onTogglePriority={togglePriority}
-            onSaveEdit={updateStep}
-            onToggleTimer={toggleTimer}
-          />
-        </div>
-      )}
+      {view === "done" &&
+        (counts.done > 0 ? (
+          <div className="space-y-2 opacity-80">
+            {completedSteps.map((step: Step) => (
+              <StepCard
+                key={step._id}
+                step={step}
+                paths={memoizedPaths}
+                routines={undefined}
+                onToggle={toggleStep}
+                onToggleFailed={toggleFailed}
+                onDelete={deleteStep}
+                onTogglePriority={togglePriority}
+                onSaveEdit={updateStep}
+                onToggleTimer={toggleTimer}
+              />
+            ))}
+          </div>
+        ) : (
+          empty("Nothing done yet", "Completed steps show here")
+        ))}
 
-      {/* Regular Steps */}
-      {regularSteps.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="type-section">All steps</h2>
-          <DraggableStepList
-            steps={regularSteps}
-            paths={memoizedPaths}
-            routines={undefined}
-            onReorder={handleReorder}
-            onToggle={toggleStep}
-            onToggleFailed={toggleFailed}
-            onDelete={deleteStep}
-            onTogglePriority={togglePriority}
-            onSaveEdit={updateStep}
-            onToggleTimer={toggleTimer}
-          />
-        </div>
-      )}
-
-      {/* Empty State */}
-      {dueSteps.length === 0 &&
-        prioritySteps.length === 0 &&
-        regularSteps.length === 0 &&
-        filteredUpcomingSteps.length === 0 && (
-          <EmptyState
-            icon={searchQuerySteps || selectedPathFilterSteps ? Search : CheckCircle2}
-            message={
-              searchQuerySteps || selectedPathFilterSteps
-                ? "No steps match your filters"
-                : "No active steps"
-            }
-            hint={
-              searchQuerySteps || selectedPathFilterSteps
-                ? "Try adjusting your search or path filter"
-                : "Add a step above to get started"
-            }
-          />
-        )}
-
-      {/* Upcoming Steps - At bottom with muted styling */}
-      {filteredUpcomingSteps.length > 0 && (
-        <div className="space-y-3 pt-6">
-          <button
-            onClick={() => setShowUpcomingSteps(!showUpcomingSteps)}
-            className="flex items-center space-x-2 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <Clock className="w-5 h-5" />
-            <span className="type-section">Upcoming ({filteredUpcomingSteps.length})</span>
-            <span className="type-body">({showUpcomingSteps ? "hide" : "show"})</span>
-          </button>
-          {showUpcomingSteps && (
-            <div className="space-y-2 opacity-70">
-              {filteredUpcomingSteps.map((step: Step) => (
-                <StepCard
-                  key={step._id}
-                  step={step}
-                  paths={memoizedPaths}
-                  routines={undefined}
-                  onToggle={toggleStep}
-                  onToggleFailed={toggleFailed}
-                  onDelete={deleteStep}
-                  onTogglePriority={togglePriority}
-                  onSaveEdit={updateStep}
-                  onToggleTimer={toggleTimer}
-                  showStartDateBadge
-                />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Show Completed/Failed Toggles */}
-      <div className="pt-2 flex space-x-2">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowCompletedSteps(!showCompletedSteps)}
-          className="flex-1 h-8"
-        >
-          {showCompletedSteps ? "Hide" : "Show"} Completed ({completedSteps.length})
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowFailedSteps(!showFailedSteps)}
-          className="flex-1 h-8"
-        >
-          {showFailedSteps ? "Hide" : "Show"} Failed ({failedStepsList.length})
-        </Button>
-      </div>
-
-      {/* Failed Steps */}
-      {showFailedSteps && failedStepsList.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="type-section text-destructive-ink">Failed ({failedStepsList.length})</h2>
+      {view === "failed" &&
+        (counts.failed > 0 ? (
           <div className="space-y-2">
             {failedStepsList.map((step: Step) => (
               <StepCard
@@ -429,33 +516,9 @@ export default function Steps() {
               />
             ))}
           </div>
-        </div>
-      )}
-
-      {/* Completed Steps */}
-      {showCompletedSteps && completedSteps.length > 0 && (
-        <div className="space-y-3">
-          <h2 className="type-section text-muted-foreground">
-            Completed ({completedSteps.length})
-          </h2>
-          <div className="space-y-2 opacity-60">
-            {completedSteps.map((step: Step) => (
-              <StepCard
-                key={step._id}
-                step={step}
-                paths={memoizedPaths}
-                routines={undefined}
-                onToggle={toggleStep}
-                onToggleFailed={toggleFailed}
-                onDelete={deleteStep}
-                onTogglePriority={togglePriority}
-                onSaveEdit={updateStep}
-                onToggleTimer={toggleTimer}
-              />
-            ))}
-          </div>
-        </div>
-      )}
+        ) : (
+          empty("Nothing failed", "Steps you mark failed show here")
+        ))}
 
       <QuickCapture open={isCreateOpen} onOpenChange={setIsCreateOpen} />
     </div>

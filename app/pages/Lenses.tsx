@@ -3,6 +3,7 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { Check, Filter, Plus, Target, Trash2, X } from "lucide-react";
 import { Popover } from "radix-ui";
 import { cn } from "@/lib/cn";
+import { DOCK_SELECTED_CLASS, useDock, useDockSelectedIds } from "@/lib/dock";
 import { useData } from "@/contexts/DataContext";
 import { useLens } from "@/contexts/LensContext";
 import { Button } from "@/components/ui/Button";
@@ -227,6 +228,32 @@ export default function Lenses() {
   const toggle = <T,>(list: T[], value: T) =>
     list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
 
+  const dockSelected = useDockSelectedIds();
+  useDock({
+    create: { label: "New lens", run: () => select(create()) },
+    items: saved.map((s) => ({ id: s.id, title: s.name })),
+    actions: [
+      {
+        id: "use",
+        label: "Use",
+        key: "s",
+        run: ([id]) => activate(id === activeId ? null : id),
+        done: ([id]) => (id === activeId ? "Stopped using lens" : "Using lens"),
+      },
+      { id: "edit", label: "Edit", key: "e", run: ([id]) => select(id) },
+      {
+        id: "delete",
+        label: "Delete",
+        key: "d",
+        danger: true,
+        // Opens the existing confirm dialog, which is the confirmation.
+        run: ([id]) => setDeleting(id),
+      },
+    ],
+    onOpen: select,
+    noun: "lenses",
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -253,7 +280,11 @@ export default function Lenses() {
         <div className="grid gap-6 md:grid-cols-[16rem_1fr]">
           <ul className="space-y-2">
             {saved.map((s, i) => (
-              <li key={s.id}>
+              <li
+                key={s.id}
+                data-dock-id={s.id}
+                className={cn("rounded-lg", dockSelected.has(s.id) && DOCK_SELECTED_CLASS)}
+              >
                 <button
                   type="button"
                   onClick={() => select(s.id)}

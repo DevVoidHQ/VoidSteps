@@ -188,6 +188,12 @@ export default function DayLogView({ viewDate, onNavigate }: DayLogViewProps) {
     day: "numeric",
   });
 
+  const longDayLabel = new Date(dayStart).toLocaleDateString(undefined, {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+  });
+
   if (!intervals) return null;
 
   const first = intervals[0];
@@ -197,8 +203,29 @@ export default function DayLogView({ viewDate, onNavigate }: DayLogViewProps) {
 
   return (
     <div className="space-y-4">
-      {/* Day navigation + headline */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Desktop headline: one quiet line, same as Today. The dock steps days. */}
+      <p className="hidden md:block type-title text-foreground">
+        {longDayLabel}
+        <span className="font-normal text-muted-foreground">
+          {intervals.length === 0 ? (
+            " · nothing tracked"
+          ) : (
+            <>
+              {` · ${formatDurationHM(totalMs)} tracked`}
+              {hasOverlap && (
+                <span title="Timers that ran at the same time are counted once here">
+                  {` across ${formatDurationHM(coveredMs)}`}
+                </span>
+              )}
+              {` · ${taskCount} ${taskCount === 1 ? "task" : "tasks"}`}
+              {` · ${formatClock(first.start)} to ${last.running ? "now" : formatClock(last.end)}`}
+            </>
+          )}
+        </span>
+      </p>
+
+      {/* Small screens have no dock: keep the day arrows and the summary here. */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between md:hidden">
         <div className="flex items-center gap-2">
           <Button
             variant="outline"

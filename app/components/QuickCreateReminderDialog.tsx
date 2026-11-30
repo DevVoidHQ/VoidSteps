@@ -128,6 +128,14 @@ export default function QuickCreateReminderDialog({
       if (e.key !== "Enter") return;
       const target = e.target as HTMLElement;
       if (target.tagName === "TEXTAREA" && e.shiftKey && !(e.metaKey || e.ctrlKey)) return;
+      // Enter on a button, a select or inside a picker belongs to that control
+      // (it picks an option); only Enter in a plain field saves the form.
+      if (e.defaultPrevented) return;
+      if (
+        target.tagName === "BUTTON" ||
+        target.closest('[role="listbox"], [role="option"], [role="combobox"], [data-picker]')
+      )
+        return;
       e.preventDefault();
       handleSave();
     },

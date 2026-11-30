@@ -10,16 +10,12 @@ import TimerReconcileGuard from "./TimerReconcileGuard";
 import UpdateBanner from "./UpdateBanner";
 import CommandBar from "./CommandBar";
 import ShortcutsPanel from "./ShortcutsPanel";
+import Dock from "./dock/Dock";
+import ReviewMode from "./ReviewMode";
+import { startReview } from "@/lib/review-mode";
+import { toggleFocusMode } from "@/lib/focus-mode";
 import { useLens, useLensedData } from "@/contexts/LensContext";
-import {
-  getPanelClosedBy,
-  getShortcutsPanelOpen,
-  setPanelClosedBy,
-  type PanelCloseSource,
-  setShortcutsPanelOpen,
-  useSidebarRail,
-  useTimerBarHidden,
-} from "@/lib/preferences";
+import { getShortcutsPanelOpen, setShortcutsPanelOpen, useTimerBarHidden } from "@/lib/preferences";
 import { Button } from "@/components/ui/Button";
 import {
   CalendarClock,
@@ -113,7 +109,6 @@ export default function Layout({
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(getInitialCollapsed);
-  const keepRail = useSidebarRail();
   const [isQuickCreateOpen, setIsQuickCreateOpen] = useState(false);
   const [isQuickCreateRoutineOpen, setIsQuickCreateRoutineOpen] = useState(false);
   const [isQuickCreatePathOpen, setIsQuickCreatePathOpen] = useState(false);
@@ -286,21 +281,15 @@ export default function Layout({
     });
   }, []);
 
-  // Remember how each panel was closed (see getPanelClosedBy).
-  const [sidebarClosedBy, setSidebarClosedBy] = useState(() => getPanelClosedBy("sidebar"));
-  const [shortcutsClosedBy, setShortcutsClosedBy] = useState(() => getPanelClosedBy("shortcuts"));
-  const toggleSidebarFrom = (source: PanelCloseSource) => {
-    setPanelClosedBy("sidebar", source);
-    setSidebarClosedBy(source);
-    toggleCollapse();
-  };
+  // One behaviour for keyboard and mouse: closing a panel tucks it to the side
+  // (the sidebar to its icon rail, the shortcuts panel to a corner handle),
+  // never away completely.
+  const toggleSidebar = () => toggleCollapse();
 
   useUndoShortcuts();
   // Layout remounts on every route, so the panel's open state lives in prefs.
   const [shortcutsOpen, setShortcutsOpenState] = useState(getShortcutsPanelOpen);
-  const toggleShortcuts = (source: PanelCloseSource = "keyboard") => {
-    setPanelClosedBy("shortcuts", source);
-    setShortcutsClosedBy(source);
+  const toggleShortcuts = () => {
     setShortcutsOpenState((open) => {
       setShortcutsPanelOpen(!open);
       return !open;
@@ -309,8 +298,9 @@ export default function Layout({
   const { undo: runUndo, redo: runRedo } = useUndoActions();
 
   useKeyboardShortcuts({
-    onToggleSidebar: () => toggleSidebarFrom("keyboard"),
-    onToggleShortcuts: () => toggleShortcuts("keyboard"),
+    onToggleSidebar: toggleSidebar,
+    onToggleShortcuts: toggleShortcuts,
+    onToggleFocus: toggleFocusMode,
     onOpenCommandBar: () => setIsCommandBarOpen((o) => !o),
     onQuickAdd: () => setIsQuickCreateOpen(true),
     onQuickAddRoutine: () => setIsQuickCreateRoutineOpen(true),
@@ -367,12 +357,30 @@ export default function Layout({
           {
             label: "Toggle sidebar",
             keybindKey: "toggleSidebar",
-            run: () => toggleSidebarFrom("keyboard"),
+            run: toggleSidebar,
           },
           {
             label: "Toggle shortcuts panel",
             keybindKey: "toggleShortcuts",
-            run: () => toggleShortcuts("keyboard"),
+            run: toggleShortcuts,
+          },
+          {
+            label: "Focus mode",
+            keybindKey: "toggleFocus",
+            run: toggleFocusMode,
+          },
+          {
+            label: "Review",
+            // On Steps it reviews the view you are in (Someday or open steps);
+            // everywhere else it reviews today.
+            run: () =>
+              startReview(
+                location.pathname !== "/steps"
+                  ? "today"
+                  : new URLSearchParams(location.search).get("view") === "someday"
+                    ? "someday"
+                    : "open"
+              ),
           },
           ...savedLenses.map((s, i) => ({
             label: `Lens: ${s.name}`,
@@ -410,8 +418,8 @@ export default function Layout({
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         isCollapsed={isCollapsed}
-        onToggleCollapse={() => toggleSidebarFrom("mouse")}
-        railWhenClosed={keepRail || sidebarClosedBy === "mouse"}
+        onToggleCollapse={toggleSidebar}
+        railWhenClosed
         onOpenCommandBar={() => setIsCommandBarOpen(true)}
       />
 
@@ -427,7 +435,7 @@ export default function Layout({
             className={
               width === "full"
                 ? "w-full h-screen"
-                : `mx-auto w-full ${PAGE_WIDTH_CLASS[width]} px-3 md:px-8 py-6 pb-24 md:py-6 ${reserveTimerBar ? "md:pt-16" : ""}`
+                : `mx-auto w-full ${PAGE_WIDTH_CLASS[width]} px-3 md:px-8 py-6 pb-24 md:py-6 md:pb-28 ${reserveTimerBar ? "md:pt-16" : ""}`
             }
           >
             {children}
@@ -435,20 +443,17 @@ export default function Layout({
         </AnimatePresence>
       </main>
 
+      <Dock />
+      <ReviewMode />
+
       <AnimatePresence initial={false}>
-        {shortcutsOpen && (
-          <ShortcutsPanel key="shortcuts" onClose={() => toggleShortcuts("mouse")} />
-        )}
+        {shortcutsOpen && <ShortcutsPanel key="shortcuts" onClose={toggleShortcuts} />}
       </AnimatePresence>
 
-      {/* Shortcuts closed with a click: a quiet handle in the corner brings it
-          back. (The sidebar leaves its icon rail instead.) */}
-      {!shortcutsOpen && shortcutsClosedBy === "mouse" && (
-        <ReopenHandle
-          side="right"
-          label="Open shortcuts"
-          onClick={() => toggleShortcuts("mouse")}
-        />
+      {/* Shortcuts closed: a quiet handle in the corner brings it back.
+          (The sidebar leaves its icon rail instead.) */}
+      {!shortcutsOpen && (
+        <ReopenHandle side="right" label="Open shortcuts" onClick={toggleShortcuts} />
       )}
 
       {/* Quick Create Dialogs */}

@@ -3,6 +3,7 @@ import { Dialog as DialogPrimitive, VisuallyHidden } from "radix-ui";
 import { useNavigate } from "react-router-dom";
 import {
   Calendar,
+  CalendarRange,
   ListTodo,
   Target,
   Zap,
@@ -13,6 +14,7 @@ import {
   Plus,
   PanelLeft,
   Keyboard,
+  Maximize2,
   ChevronRight,
   ArrowLeft,
   type LucideIcon,
@@ -62,6 +64,7 @@ const ACTION_ICONS: Partial<Record<keyof KeybindMap, LucideIcon>> = {
   quickCreateReminder: Plus,
   toggleSidebar: PanelLeft,
   toggleShortcuts: Keyboard,
+  toggleFocus: Maximize2,
 };
 
 // Navigation destinations. Mirrors the sidebar order.
@@ -72,7 +75,14 @@ const NAV: {
   keybindKey?: keyof KeybindMap;
   keywords?: string;
 }[] = [
-  { label: "Today", path: "/", icon: Calendar, keybindKey: "navToday", keywords: "calendar focus" },
+  { label: "Today", path: "/", icon: Calendar, keybindKey: "navToday" },
+  {
+    label: "Log",
+    path: "/log",
+    icon: CalendarRange,
+    keybindKey: "navLog",
+    keywords: "day log calendar month timesheet history",
+  },
   {
     label: "Steps",
     path: "/steps",
@@ -202,9 +212,28 @@ export default function CommandBar({
 
     const q = query.trim().toLowerCase();
     if (!q) return entries.filter((e) => e.group !== "Steps");
-    return entries.filter(
-      (e) => e.label.toLowerCase().includes(q) || e.keywords?.toLowerCase().includes(q)
-    );
+    // Best match first within each group: a name that starts with the query,
+    // then a word in the name that does, then the name containing it anywhere,
+    // and only then a hidden keyword. Groups keep their order.
+    const rank = (e: Entry): number => {
+      const label = e.label.toLowerCase();
+      if (label.startsWith(q)) return 0;
+      if (label.split(/[^a-z0-9]+/).some((w) => w.startsWith(q))) return 1;
+      if (label.includes(q)) return 2;
+      if (e.keywords?.toLowerCase().includes(q)) return 3;
+      return -1;
+    };
+    const groupOrder = new Map<string, number>();
+    entries.forEach((e) => {
+      if (!groupOrder.has(e.group)) groupOrder.set(e.group, groupOrder.size);
+    });
+    return entries
+      .map((e, i) => ({ e, i, r: rank(e) }))
+      .filter((x) => x.r >= 0)
+      .sort(
+        (a, b) => groupOrder.get(a.e.group)! - groupOrder.get(b.e.group)! || a.r - b.r || a.i - b.i
+      )
+      .map((x) => x.e);
   }, [query, entries, drilled, buildStepActions, armedConfirm, close]);
 
   const keybinds = useMemo<KeybindMap>(() => getKeybinds(), [open]);
@@ -261,7 +290,15 @@ export default function CommandBar({
     } else if (e.key === "Enter") {
       e.preventDefault();
       results[activeIndex]?.run();
-    } else if (e.key === "ArrowRight" && !query && results[activeIndex]?.step) {
+    } else if (
+      e.key === "ArrowRight" &&
+      results[activeIndex]?.step &&
+      // Steps only list once you type, so drill from the end of the query
+      // too; mid-text, the arrow keeps moving the caret.
+      (!query ||
+        (e.target as HTMLInputElement).selectionStart ===
+          (e.target as HTMLInputElement).value.length)
+    ) {
       e.preventDefault();
       setDrilled(results[activeIndex].step!);
     } else if (e.key === "ArrowLeft" && !query && drilled) {

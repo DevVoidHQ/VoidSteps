@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 
 const NAV_ACTIONS = [
   "navToday",
+  "navLog",
   "navSteps",
   "navPaths",
   "navRoutines",
@@ -14,6 +15,7 @@ const NAV_ACTIONS = [
 
 const NAV_ROUTES: Record<string, string> = {
   navToday: "/",
+  navLog: "/log",
   navSteps: "/steps",
   navPaths: "/paths",
   navRoutines: "/routines",
@@ -25,6 +27,7 @@ const NAV_ROUTES: Record<string, string> = {
 interface ShortcutHandlers {
   onToggleSidebar?: () => void;
   onToggleShortcuts?: () => void;
+  onToggleFocus?: () => void;
   onOpenCommandBar?: () => void;
   onQuickAdd?: () => void;
   onQuickAddRoutine?: () => void;
@@ -73,6 +76,13 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
 
       // Skip remaining shortcuts when inside inputs
       if (isInput) return;
+
+      // Focus mode (the timer bar decides whether there is a timer to focus on)
+      if (matchesKeybind(e, keybinds.toggleFocus)) {
+        e.preventDefault();
+        handlers.onToggleFocus?.();
+        return;
+      }
 
       // Quick create
       if (matchesKeybind(e, keybinds.quickCreate)) {

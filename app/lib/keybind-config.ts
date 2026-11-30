@@ -8,7 +8,9 @@ export interface KeybindMap {
   toggleSidebar: string;
   openCommandBar: string;
   toggleShortcuts: string;
+  toggleFocus: string;
   navToday: string;
+  navLog: string;
   navSteps: string;
   navPaths: string;
   navRoutines: string;
@@ -25,9 +27,11 @@ export const DEFAULT_KEYBINDS: KeybindMap = {
   toggleSidebar: "meta+b",
   openCommandBar: "meta+k",
   toggleShortcuts: "meta+/",
+  toggleFocus: "f",
   // Nav shortcuts are unbound by default, use the command bar (⌘K) or assign
   // your own keys in Settings.
   navToday: "",
+  navLog: "",
   navSteps: "",
   navPaths: "",
   navRoutines: "",
@@ -44,7 +48,9 @@ export const KEYBIND_LABELS: Record<keyof KeybindMap, string> = {
   toggleSidebar: "Toggle sidebar",
   openCommandBar: "Open command bar",
   toggleShortcuts: "Toggle shortcuts panel",
+  toggleFocus: "Focus mode",
   navToday: "Go to Today",
+  navLog: "Go to Log",
   navSteps: "Go to Steps",
   navPaths: "Go to Paths",
   navRoutines: "Go to Routines",

@@ -1,11 +1,15 @@
 import GraphView from "@/components/graph/GraphView";
+import { ARRANGE_GRAPH_EVENT } from "@/lib/graph-layout";
 import { PathDeleteDialog } from "@/components/PathDeleteDialog";
 import QuickCapture from "@/components/QuickCapture";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { HierarchicalPathSelector } from "@/components/HierarchicalPathSelector";
 import { useData } from "@/contexts/DataContext";
 import { useLensedData } from "@/contexts/LensContext";
 import { useToast } from "@/contexts/ToastContext";
+import { cn } from "@/lib/cn";
+import { DOCK_SELECTED_ROW_CLASS, useDock, useDockSelectedIds } from "@/lib/dock";
 import { reportError } from "@/lib/error-store";
 import { formatKeybindDisplay, getKeybinds } from "@/lib/keybind-config";
 import {
@@ -44,7 +48,11 @@ export default function Paths() {
 
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const [editingPath, setEditingPath] = useState<string | null>(null);
-  const [editPathForm, setEditPathForm] = useState({ title: "", description: "" });
+  const [editPathForm, setEditPathForm] = useState<{
+    title: string;
+    description: string;
+    parentId: string | null;
+  }>({ title: "", description: "", parentId: null });
   // Derived, not raw state. Unarchiving the last path empties this view while
   // the toggle that got you here is conditional on something being archived,
   // so a raw flag strands you on "No archived paths" with no way back except a
@@ -60,16 +68,15 @@ export default function Paths() {
       return true;
     }
   });
-  const toggleList = () =>
-    setShowList((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem("voidsteps-paths-list", next ? "open" : "closed");
-      } catch {
-        /* ignore */
-      }
-      return next;
-    });
+  const setListOpen = (open: boolean) => {
+    setShowList(open);
+    try {
+      localStorage.setItem("voidsteps-paths-list", open ? "open" : "closed");
+    } catch {
+      /* ignore */
+    }
+  };
+  const toggleList = () => setListOpen(!showList);
 
   const sourcePaths = showArchived ? archivedPaths : activePaths;
 
@@ -91,9 +98,14 @@ export default function Paths() {
     return { flattenedPaths: result, childMap };
   }, [sourcePaths]);
 
-  const updatePath = async (id: string, title: string, description: string) => {
+  const updatePath = async (
+    id: string,
+    title: string,
+    description: string,
+    parentId: string | null
+  ) => {
     try {
-      await updatePathMutation({ id, title, description: description || undefined });
+      await updatePathMutation({ id, title, description: description || undefined, parentId });
       setEditingPath(null);
     } catch (error) {
       reportError("mutation", error, { action: "updatePath", pathId: id });
@@ -123,11 +135,15 @@ export default function Paths() {
 
   const startEditPath = (path: Path) => {
     setEditingPath(path._id);
-    setEditPathForm({ title: path.title, description: path.description || "" });
+    setEditPathForm({
+      title: path.title,
+      description: path.description || "",
+      parentId: path.parentId ?? null,
+    });
   };
   const cancelEditPath = () => {
     setEditingPath(null);
-    setEditPathForm({ title: "", description: "" });
+    setEditPathForm({ title: "", description: "", parentId: null });
   };
 
   const handleArchive = async (id: string) => {
@@ -182,6 +198,93 @@ export default function Paths() {
   const getChildPathsCount = (pathId: string) => (childMap.get(pathId) || []).length;
 
   const archivedCount = archivedPaths?.length ?? 0;
+
+  const dockSelected = useDockSelectedIds();
+  const pathById = (id: string) => flattenedPaths.find((f) => f.path._id === id)?.path;
+  useDock({
+    create: { label: "New path", keyLabel: "p", run: () => setIsCreateDialogOpen(true) },
+    buttons: [
+      {
+        id: "arrange",
+        label: "Arrange",
+        key: "g",
+        run: () => window.dispatchEvent(new Event(ARRANGE_GRAPH_EVENT)),
+      },
+    ],
+    menus: [
+      {
+        id: "show",
+        label: "Show",
+        key: "o",
+        title: "Show",
+        options: [
+          // One list at a time beside the graph: pick Active or Archived to
+          // show it, pick the one already showing to hide the list.
+          {
+            id: "active",
+            label: "Active",
+            active: showList && !showArchived,
+            run: () => {
+              if (showList && !showArchived) return setListOpen(false);
+              setShowArchived(false);
+              setListOpen(true);
+            },
+          },
+          ...(archivedCount > 0
+            ? [
+                {
+                  id: "archived",
+                  label: "Archived",
+                  active: showList && showArchived,
+                  run: () => {
+                    if (showList && showArchived) return setListOpen(false);
+                    setShowArchived(true);
+                    setListOpen(true);
+                  },
+                },
+              ]
+            : []),
+        ],
+      },
+    ],
+    items: showList ? flattenedPaths.map(({ path }) => ({ id: path._id, title: path.title })) : [],
+    actions: [
+      {
+        id: "edit",
+        label: "Edit",
+        key: "e",
+        run: (ids) => {
+          const path = pathById(ids[0]);
+          if (path) startEditPath(path);
+        },
+      },
+      {
+        id: "archive",
+        label: showArchived ? "Unarchive" : "Archive",
+        key: "a",
+        multi: true,
+        run: async (ids) => {
+          for (const id of ids) await (showArchived ? handleUnarchive(id) : handleArchive(id));
+        },
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        key: "d",
+        danger: true,
+        // The delete dialog asks where the steps go, so it is the confirmation.
+        run: (ids) => {
+          const path = pathById(ids[0]);
+          if (path) setDeleteDialogPath(path);
+        },
+      },
+    ],
+    onOpen: (id) => {
+      const path = pathById(id);
+      if (path) startEditPath(path);
+    },
+    noun: "paths",
+  });
 
   return (
     <div className="flex flex-col h-[calc(100vh-7rem)]">
@@ -248,12 +351,60 @@ export default function Paths() {
                   return (
                     <div
                       key={path._id}
-                      className={`rounded-lg bg-card shadow-elev-1 p-3 transition-shadow ${isArchived ? "opacity-60" : "hover:shadow-elev-2"}`}
+                      data-dock-id={path._id}
+                      className={cn(
+                        "rounded-lg bg-card shadow-elev-1 p-3 transition-shadow",
+                        isArchived ? "opacity-60" : "hover:shadow-elev-2",
+                        dockSelected.has(path._id) && DOCK_SELECTED_ROW_CLASS
+                      )}
                       style={{ marginLeft: `${depth * 12}px` }}
                     >
                       {isEditing ? (
-                        <div className="space-y-2">
+                        <div
+                          className="space-y-2"
+                          // Keyboard: Enter saves from anywhere in the form (inside the
+                          // parent picker it picks a path instead), Esc cancels.
+                          onKeyDown={(e) => {
+                            const t = e.target as HTMLElement;
+                            // Safari (and the desktop app's WebKit) skips buttons on Tab, so
+                            // Tab from the description goes to the parent picker by hand.
+                            if (
+                              e.key === "Tab" &&
+                              !e.shiftKey &&
+                              t.getAttribute("placeholder") === "Description (optional)"
+                            ) {
+                              const trigger =
+                                e.currentTarget.querySelector<HTMLElement>("[data-picker-trigger]");
+                              if (trigger) {
+                                e.preventDefault();
+                                trigger.focus();
+                              }
+                              return;
+                            }
+                            if (e.key === "Escape") {
+                              if (t.closest("[data-picker]")) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              cancelEditPath();
+                            } else if (e.key === "Enter" && !e.shiftKey) {
+                              // Save and Cancel answer for themselves; the closed parent
+                              // picker does not, so Enter there saves too (Space opens it).
+                              if (t.closest("[data-picker]")) return;
+                              if (t.tagName === "BUTTON" && !t.hasAttribute("data-picker-trigger"))
+                                return;
+                              e.preventDefault();
+                              if (editPathForm.title.trim())
+                                updatePath(
+                                  path._id,
+                                  editPathForm.title,
+                                  editPathForm.description,
+                                  editPathForm.parentId
+                                );
+                            }
+                          }}
+                        >
                           <Input
+                            autoFocus
                             placeholder="Path title"
                             value={editPathForm.title}
                             onChange={(e) =>
@@ -271,11 +422,24 @@ export default function Paths() {
                             maxLength={MAX_DESCRIPTION_LENGTH}
                             className="h-9 type-body"
                           />
+                          <HierarchicalPathSelector
+                            paths={allActivePaths ?? []}
+                            selectedPathId={editPathForm.parentId}
+                            onChange={(parentId) => setEditPathForm({ ...editPathForm, parentId })}
+                            placeholder="No parent (top level)"
+                            allowEmpty
+                            excludeIds={[path._id]}
+                          />
                           <div className="flex gap-2">
                             <Button
                               size="sm"
                               onClick={() =>
-                                updatePath(path._id, editPathForm.title, editPathForm.description)
+                                updatePath(
+                                  path._id,
+                                  editPathForm.title,
+                                  editPathForm.description,
+                                  editPathForm.parentId
+                                )
                               }
                               disabled={!editPathForm.title.trim()}
                             >

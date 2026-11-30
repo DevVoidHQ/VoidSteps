@@ -12,6 +12,8 @@ import QuickCreateReminderDialog from "@/components/QuickCreateReminderDialog";
 import { MONTH_LABELS as MONTH_NAMES } from "@/lib/date-utils";
 import TodayRemindersBanner from "@/components/TodayRemindersBanner";
 import { Plus, Bell, Pencil, Trash2, Calendar } from "lucide-react";
+import { useDock, useDockSelectedIds, DOCK_SELECTED_ROW_CLASS } from "@/lib/dock";
+import { cn } from "@/lib/cn";
 import { getKeybinds, formatKeybindDisplay } from "@/lib/keybind-config";
 
 function ordinal(n: number): string {
@@ -78,6 +80,46 @@ export default function Reminders() {
 
   const sorted = [...(reminders ?? [])].sort((a, b) => a.title.localeCompare(b.title));
 
+  const dockSelected = useDockSelectedIds();
+  useDock({
+    create: { label: "New reminder", keyLabel: "m", run: openCreate },
+    items: sorted.map((r) => ({ id: r._id, title: r.title })),
+    actions: [
+      {
+        id: "edit",
+        label: "Edit",
+        key: "e",
+        run: ([id]) => {
+          const r = sorted.find((x) => x._id === id);
+          if (r) openEdit(r);
+        },
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        key: "d",
+        multi: true,
+        danger: true,
+        confirm: true,
+        run: async (ids) => {
+          for (const id of ids) {
+            try {
+              await deleteReminder({ id });
+            } catch (error) {
+              reportError("mutation", error, { action: "deleteReminder", reminderId: id });
+              toast.error("Failed to delete reminder");
+            }
+          }
+        },
+      },
+    ],
+    onOpen: (id) => {
+      const r = sorted.find((x) => x._id === id);
+      if (r) openEdit(r);
+    },
+    noun: "reminders",
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -100,7 +142,14 @@ export default function Reminders() {
       {sorted.length > 0 ? (
         <div className="space-y-3">
           {sorted.map((r) => (
-            <Card key={r._id} className="hover:shadow-elev-2 transition-shadow">
+            <Card
+              key={r._id}
+              data-dock-id={r._id}
+              className={cn(
+                "hover:shadow-elev-2 transition-shadow",
+                dockSelected.has(r._id) && DOCK_SELECTED_ROW_CLASS
+              )}
+            >
               <CardContent className="p-4">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">

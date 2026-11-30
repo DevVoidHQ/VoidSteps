@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
+import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { DataProvider } from "@/contexts/DataContext";
 import { db } from "@/lib/db";
@@ -7,6 +8,19 @@ vi.mock("@/contexts/ToastContext", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));
 import QuickCapture from "./QuickCapture";
+
+/** A new step asks for its bucket first; pick one so the title box shows. */
+function pickBucket(key = "w") {
+  fireEvent.keyDown(screen.getByRole("group", { name: "Where does it go?" }), { key });
+}
+
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <MemoryRouter>
+      <DataProvider>{children}</DataProvider>
+    </MemoryRouter>
+  );
+}
 
 afterEach(async () => {
   await Promise.all(db.tables.map((table) => table.clear()));
@@ -22,10 +36,11 @@ async function setup(onOpenChange = vi.fn()) {
     updatedAt: 1,
   });
   render(
-    <DataProvider>
+    <Providers>
       <QuickCapture open onOpenChange={onOpenChange} />
-    </DataProvider>
+    </Providers>
   );
+  pickBucket();
   const input = screen.getByPlaceholderText("What do you need to do?");
   fireEvent.change(input, { target: { value: "@tomorrow file GST return" } });
   const panel = await screen.findByRole("region", { name: "You may already have this" });
@@ -69,10 +84,11 @@ it("opens the existing step and closes the capture bar", async () => {
     updatedAt: 1,
   });
   render(
-    <DataProvider>
+    <Providers>
       <Parent />
-    </DataProvider>
+    </Providers>
   );
+  pickBucket();
   fireEvent.change(screen.getByPlaceholderText("What do you need to do?"), {
     target: { value: "file GST return" },
   });
@@ -96,14 +112,48 @@ it("closes the path list once a path is picked with Tab", async () => {
     updatedAt: 1,
   });
   render(
-    <DataProvider>
+    <Providers>
       <QuickCapture open onOpenChange={vi.fn()} />
-    </DataProvider>
+    </Providers>
   );
+  pickBucket();
   const input = screen.getByPlaceholderText("What do you need to do?") as HTMLInputElement;
   fireEvent.change(input, { target: { value: "test /Ship", selectionStart: 10 } });
   await screen.findByRole("listbox");
   fireEvent.keyDown(input, { key: "Tab" });
   await waitFor(() => expect(input.value).toBe("test /Ship VoidSteps v1 "));
   expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+});
+
+it("puts a step picked with e straight into Someday", async () => {
+  render(
+    <Providers>
+      <QuickCapture open onOpenChange={vi.fn()} />
+    </Providers>
+  );
+  pickBucket("e");
+  const input = screen.getByPlaceholderText("What do you need to do?");
+  fireEvent.change(input, { target: { value: "learn the cello" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(async () => expect(await db.steps.count()).toBe(1));
+  const [step] = await db.steps.toArray();
+  expect(step.someday).toBe(true);
+  expect(step.prioritizedToday).toBe(false);
+  expect(step.dueDate).toBeUndefined();
+});
+
+it("stars a step picked with q and makes it due today", async () => {
+  render(
+    <Providers>
+      <QuickCapture open onOpenChange={vi.fn()} />
+    </Providers>
+  );
+  pickBucket("q");
+  const input = screen.getByPlaceholderText("What do you need to do?");
+  fireEvent.change(input, { target: { value: "call the bank" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  await waitFor(async () => expect(await db.steps.count()).toBe(1));
+  const [step] = await db.steps.toArray();
+  expect(step.prioritizedToday).toBe(true);
+  expect(step.dueDate).toBeDefined();
 });

@@ -14,32 +14,38 @@ const Paths = lazy(() => import("@/pages/Paths"));
 import Routines from "@/pages/Routines";
 import Reminders from "@/pages/Reminders";
 const Analytics = lazy(() => import("@/pages/Analytics"));
-import Calendar from "@/pages/Calendar";
+import Today from "@/pages/Today";
+import FocusAudioPlayer from "@/components/FocusAudioPlayer";
+const Log = lazy(() => import("@/pages/Log"));
 const Settings = lazy(() => import("@/pages/Settings"));
 const Lenses = lazy(() => import("@/pages/Lenses"));
 
 function AppRoutes() {
   useEscapeFullscreenGuard();
   const location = useLocation();
-  // Today reads as a list; the month grid and day log need room. The view
-  // lives in the URL, falling back to the one Calendar last persisted.
-  const todayView =
-    new URLSearchParams(location.search).get("view") ??
-    localStorage.getItem("voidsteps-today-view") ??
-    "today";
 
   return (
     <ErrorBoundary>
       <AppLifecycleProvider>
         <DataProvider>
           <LensProvider>
+            {/* Lives above the pages so the focus music never restarts on navigation. */}
+            <FocusAudioPlayer />
             <Suspense fallback={<LoadingScreen />}>
               <Routes>
                 <Route
                   path="/"
                   element={
-                    <Layout width={todayView === "today" ? "reading" : "wide"}>
-                      <Calendar />
+                    <Layout width="reading">
+                      <Today />
+                    </Layout>
+                  }
+                />
+                <Route
+                  path="/log"
+                  element={
+                    <Layout key={location.pathname} width="wide">
+                      <Log />
                     </Layout>
                   }
                 />

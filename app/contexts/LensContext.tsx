@@ -179,7 +179,7 @@ export function useLensedData() {
       activeSteps: keep(data.activeSteps),
       failedSteps: keep(data.failedSteps),
       completedStepsToday: keep(data.completedStepsToday),
-      upcomingSteps: keep(data.upcomingSteps),
+      somedaySteps: keep(data.somedaySteps),
       activePaths: keepPaths(data.activePaths),
       archivedPaths: keepPaths(data.archivedPaths),
       rootPaths: keepPaths(data.rootPaths),

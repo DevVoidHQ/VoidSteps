@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import {
   Settings,
   Calendar,
+  CalendarRange,
   ListTodo,
   Target,
   Zap,
@@ -191,6 +192,7 @@ export default function Sidebar({
     keybindKey?: keyof KeybindMap;
   }[] = [
     { path: "/", label: "Today", icon: Calendar, keybindKey: "navToday" },
+    { path: "/log", label: "Log", icon: CalendarRange, keybindKey: "navLog" },
     { path: "/steps", label: "Steps", icon: ListTodo, keybindKey: "navSteps" },
     { path: "/paths", label: "Paths", icon: Target, keybindKey: "navPaths" },
     { path: "/routines", label: "Routines", icon: Zap, keybindKey: "navRoutines" },
@@ -248,9 +250,14 @@ export default function Sidebar({
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between mb-2">
-                <div className="flex-1">
-                  <h2 className="type-page">Today</h2>
+              <div className="flex items-center justify-between">
+                {/* The app's own mark and name, the same mark the icon rail shows. */}
+                <div className="flex flex-1 items-center gap-2.5">
+                  <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-primary-light type-section">
+                    <span className="text-primary">V</span>
+                    <span className="text-accent-ink">S</span>
+                  </span>
+                  <span className="type-section text-foreground">VoidSteps</span>
                 </div>
                 {/* Close button for mobile */}
                 <button
@@ -260,13 +267,6 @@ export default function Sidebar({
                   <X className="w-5 h-5" />
                 </button>
               </div>
-              <p className="type-meta text-muted-foreground">
-                {new Date().toLocaleDateString("en-US", {
-                  weekday: "long",
-                  month: "short",
-                  day: "numeric",
-                })}
-              </p>
             </>
           )}
         </div>

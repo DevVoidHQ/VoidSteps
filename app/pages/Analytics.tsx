@@ -1,3 +1,4 @@
+import { useDock } from "@/lib/dock";
 import { useClock } from "@/hooks/useClock";
 import { useState, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/Card";
@@ -224,6 +225,23 @@ export default function Analytics() {
         };
       });
   }, [completedInRange]);
+
+  useDock({
+    menus: [
+      {
+        id: "range",
+        label: "Range: " + selectedRange,
+        key: "o",
+        title: "Range",
+        options: (["7d", "30d", "90d"] as RangeKey[]).map((r) => ({
+          id: r,
+          label: r,
+          active: r === selectedRange,
+          run: () => setSelectedRange(r),
+        })),
+      },
+    ],
+  });
 
   // ---- Loading state -------------------------------------------------------
   if (isLoading) {

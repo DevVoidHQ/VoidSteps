@@ -202,11 +202,35 @@ export function HierarchicalPathSelector({
   const isSearching = searchQuery.trim().length > 0;
 
   return (
-    <div ref={containerRef} className={`relative ${className}`}>
+    <div
+      ref={containerRef}
+      className={`relative ${className}`}
+      // Keyboard: Esc closes the list and returns to the trigger; tabbing out
+      // of the picker closes it too, so it never stays open behind the form.
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !isOpen) return;
+        e.preventDefault();
+        e.stopPropagation();
+        setIsOpen(false);
+        setCurrentParentId(null);
+        setSearchQuery("");
+        refocusTriggerRef.current = true;
+      }}
+      onBlur={(e) => {
+        if (isOpen && !containerRef.current?.contains(e.relatedTarget as Node | null)) {
+          setIsOpen(false);
+          setCurrentParentId(null);
+          setSearchQuery("");
+        }
+      }}
+    >
       {/* Trigger button */}
       <button
         ref={triggerRef}
         type="button"
+        data-picker-trigger
+        // An explicit tab stop: WebKit leaves plain buttons out of the Tab order.
+        tabIndex={0}
         onMouseDown={() => {
           mouseDownRef.current = true;
         }}
@@ -235,7 +259,10 @@ export function HierarchicalPathSelector({
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute z-50 w-full mt-1 rounded-md bg-popover shadow-elev-3 overflow-hidden">
+        <div
+          data-picker
+          className="absolute z-50 w-full mt-1 rounded-md bg-popover shadow-elev-3 overflow-hidden"
+        >
           {/* Search input */}
           <div className="p-2">
             <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-field">
@@ -245,6 +272,13 @@ export function HierarchicalPathSelector({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter picks the top match, so search then Enter selects a path.
+                  if (e.key !== "Enter") return;
+                  e.preventDefault();
+                  const top = isSearching ? searchResults?.[0] : undefined;
+                  if (top) handleSelect(top._id);
+                }}
                 placeholder="Search paths..."
                 className="flex-1 bg-transparent type-body outline-none focus-visible:outline-none placeholder:text-muted-foreground"
               />

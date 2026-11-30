@@ -38,6 +38,7 @@ const rules: Record<SnapshotTable, { required: Fields; optional: Fields }> = {
       sortOrder: number,
       dueDate: number,
       startDate: number,
+      someday: boolean,
       timerStartedAt: number,
       totalTimeSpentMs: (v) => number(v) && (v as number) >= 0,
     },

@@ -102,6 +102,7 @@ async function addStep(s: {
   prioritizedToday?: boolean;
   dueDate?: number;
   startDate?: number;
+  someday?: boolean;
   archived?: boolean;
   archivedAt?: number;
   createdAt?: number;
@@ -122,6 +123,7 @@ async function addStep(s: {
     sortOrder: now,
     dueDate: s.dueDate,
     startDate: s.startDate,
+    someday: s.someday,
     timerStartedAt: s.timerStartedAt,
     totalTimeSpentMs: s.totalTimeSpentMs,
     archived: s.archived,
@@ -342,7 +344,7 @@ export async function seedDemoData(): Promise<SeedResult> {
     failed: true,
     failedAt: daysAgo(1, 6),
   });
-  await step({ title: "Plan Q4 roadmap", pathId: ship, startDate: todayHour(9) + 5 * DAY }); // deferred (not yet active)
+  await step({ title: "Plan Q4 roadmap", pathId: ship, someday: true }); // parked in Someday
   await step({ title: "Archived: migrate off old DB", pathId: shipBackend, archived: true });
 
   // --- Routines (every frequency) + a couple spawned steps ---------------

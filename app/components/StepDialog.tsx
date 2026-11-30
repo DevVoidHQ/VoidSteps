@@ -11,9 +11,9 @@ import {
 } from "@/components/ui/Dialog";
 import { Input } from "@/components/ui/Input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { formatDateForInput, parseDateInput, parseStartDateInput } from "@/lib/date-utils";
+import { formatDateForInput, parseDateInput } from "@/lib/date-utils";
 import { MAX_DESCRIPTION_LENGTH, MAX_TITLE_LENGTH } from "@/lib/local-mutations";
-import { useDeferDatesMode, useDueDatesMode } from "@/lib/preferences";
+import { useDueDatesMode } from "@/lib/preferences";
 import type { Path, Step } from "@/types/index";
 import { useCallback, useEffect, useState } from "react";
 
@@ -43,7 +43,6 @@ export function StepDialog({
   onOpenChange,
   onSaveEdit,
 }: StepDialogProps) {
-  const deferEnabled = useDeferDatesMode() !== "off";
   const dueEnabled = useDueDatesMode() !== "off";
 
   const [tab, setTab] = useState<StepDialogTab>(initialTab);
@@ -52,7 +51,6 @@ export function StepDialog({
     description: "",
     pathId: "",
     dueDate: "",
-    startDate: "",
   });
 
   // Re-seed the form (and tab) each time the dialog opens.
@@ -64,7 +62,6 @@ export function StepDialog({
       description: step.description || "",
       pathId: step.pathId || "",
       dueDate: formatDateForInput(step.dueDate),
-      startDate: formatDateForInput(step.startDate),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -82,7 +79,6 @@ export function StepDialog({
       // as an empty-string id.
       pathId: editForm.pathId || null,
       dueDate: parseDateInput(editForm.dueDate),
-      startDate: parseStartDateInput(editForm.startDate),
     });
     onOpenChange(false);
   }, [step._id, editForm, onSaveEdit, onOpenChange]);
@@ -135,21 +131,13 @@ export function StepDialog({
                 placeholder="No path"
                 allowEmpty={true}
               />
-              {(dueEnabled || step.dueDate || deferEnabled || step.startDate) && (
+              {(dueEnabled || step.dueDate) && (
                 <div className="flex gap-2">
                   {(dueEnabled || step.dueDate) && (
                     <DatePicker
                       label="Due date"
                       value={editForm.dueDate}
                       onChange={(val) => handleFormChange({ dueDate: val })}
-                      className="flex-1"
-                    />
-                  )}
-                  {(deferEnabled || step.startDate) && (
-                    <DatePicker
-                      label="Defer until"
-                      value={editForm.startDate}
-                      onChange={(val) => handleFormChange({ startDate: val })}
                       className="flex-1"
                     />
                   )}

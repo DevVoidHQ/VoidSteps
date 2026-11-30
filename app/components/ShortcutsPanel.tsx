@@ -6,6 +6,7 @@ import {
   Hash,
   Keyboard,
   Layers,
+  Maximize2,
   PanelLeft,
   Plus,
   Search,
@@ -114,6 +115,7 @@ export default function ShortcutsPanel({ onClose }: { onClose: () => void }) {
           <PanelRow icon={CornerDownLeft} label="Open a step" keys={<Kbd>Enter</Kbd>} />
           <PanelRow icon={Hash} label="Step actions" keys={<Kbd>1-9</Kbd>} />
           <PanelRow icon={CalendarClock} label="Postpone by…" keys={<Kbd>⌥ click</Kbd>} />
+          <PanelRow icon={Maximize2} label="Focus mode" keys={show("toggleFocus")} />
           <PanelRow icon={PanelLeft} label="Sidebar" keys={show("toggleSidebar")} />
           <PanelRow icon={Keyboard} label="This panel" keys={show("toggleShortcuts")} />
         </ul>

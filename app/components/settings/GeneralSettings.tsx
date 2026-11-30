@@ -8,21 +8,17 @@ import {
   FONT_SCALE_LABELS,
   FONT_SCALE_ORDER,
   FONT_SCALE_PX,
-  getDeferDatesMode,
   getDueDatesMode,
   getFontScale,
   getPostponeDeprioritizes,
   getPrioritizeDefault,
   getShowStepDates,
-  getSidebarRail,
   resetGeneralPreferences,
-  setDeferDatesMode,
   setDueDatesMode,
   setFontScale,
   setPostponeDeprioritizes,
   setPrioritizeDefault,
   setShowStepDates,
-  setSidebarRail,
   type DeferDatesMode,
   type FontScale,
 } from "@/lib/preferences";
@@ -40,14 +36,12 @@ import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 export default function GeneralSettings() {
-  const [deferMode, setDeferMode] = useState<DeferDatesMode>(getDeferDatesMode());
   const [dueMode, setDueMode] = useState<DeferDatesMode>(getDueDatesMode());
   const [prioritizeDefault, setPrioritizeDefaultState] = useState(getPrioritizeDefault());
   const [postponeDeprioritizes, setPostponeDeprioritizesState] = useState(
     getPostponeDeprioritizes()
   );
   const [showStepDates, setShowStepDatesState] = useState(getShowStepDates());
-  const [sidebarRail, setSidebarRailState] = useState(getSidebarRail());
   const [fontScale, setFontScaleState] = useState<FontScale>(getFontScale());
   const [zoom, setZoomState] = useState<number>(getZoom());
   const canZoom = zoomSupported();
@@ -58,12 +52,10 @@ export default function GeneralSettings() {
   ];
   const handleResetGeneral = () => {
     resetGeneralPreferences();
-    setDeferMode(getDeferDatesMode());
     setDueMode(getDueDatesMode());
     setPrioritizeDefaultState(getPrioritizeDefault());
     setPostponeDeprioritizesState(getPostponeDeprioritizes());
     setShowStepDatesState(getShowStepDates());
-    setSidebarRailState(getSidebarRail());
     setFontScaleState(getFontScale());
     setZoomState(resetZoom());
   };
@@ -185,17 +177,6 @@ export default function GeneralSettings() {
 
           <Toggle
             size="sm"
-            checked={sidebarRail}
-            onChange={(e) => {
-              setSidebarRailState(e.target.checked);
-              setSidebarRail(e.target.checked);
-            }}
-            label="Always keep the icon rail"
-            description="Off by default: closing the sidebar with a click leaves the icon rail, closing it with ⌘B hides it completely. On keeps the rail either way."
-          />
-
-          <Toggle
-            size="sm"
             checked={showStepDates}
             onChange={(e) => {
               setShowStepDatesState(e.target.checked);
@@ -217,23 +198,6 @@ export default function GeneralSettings() {
                 const m = v as DeferDatesMode;
                 setDueMode(m);
                 setDueDatesMode(m);
-              }}
-              options={modeOptions}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <label className="type-label">Defer steps to a later date</label>
-            <p className="type-body text-muted-foreground">
-              A "Defer until" date hides a step until that day. Choose where it can be set.
-            </p>
-            <Select
-              className="max-w-xs"
-              value={deferMode}
-              onValueChange={(v) => {
-                const m = v as DeferDatesMode;
-                setDeferMode(m);
-                setDeferDatesMode(m);
               }}
               options={modeOptions}
             />

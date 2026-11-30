@@ -9,6 +9,8 @@ import { Card, CardContent } from "@/components/ui/Card";
 import { Plus, X, Star, Target, Pencil, Repeat, Calendar, Clock } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import QuickCreateRoutineDialog from "@/components/QuickCreateRoutineDialog";
+import { useDock, useDockSelectedIds, DOCK_SELECTED_ROW_CLASS } from "@/lib/dock";
+import { cn } from "@/lib/cn";
 import { getKeybinds, formatKeybindDisplay } from "@/lib/keybind-config";
 
 const DAYS_OF_WEEK = [
@@ -123,6 +125,39 @@ export default function Routines() {
     [deleteRoutineMutation, toast]
   );
 
+  const dockSelected = useDockSelectedIds();
+  useDock({
+    create: { label: "New routine", keyLabel: "r", run: openCreate },
+    items: (routines ?? []).map((r: Routine) => ({ id: r._id, title: r.title })),
+    actions: [
+      {
+        id: "edit",
+        label: "Edit",
+        key: "e",
+        run: ([id]) => {
+          const r = routines?.find((x: Routine) => x._id === id);
+          if (r) openEdit(r);
+        },
+      },
+      {
+        id: "delete",
+        label: "Delete",
+        key: "d",
+        multi: true,
+        danger: true,
+        confirm: true,
+        run: async (ids) => {
+          for (const id of ids) await handleDelete(id);
+        },
+      },
+    ],
+    onOpen: (id) => {
+      const r = routines?.find((x: Routine) => x._id === id);
+      if (r) openEdit(r);
+    },
+    noun: "routines",
+  });
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -140,7 +175,14 @@ export default function Routines() {
       {routines && routines.length > 0 ? (
         <div className="space-y-3">
           {routines.map((routine: Routine) => (
-            <Card key={routine._id} className="hover:shadow-elev-2 transition-shadow">
+            <Card
+              key={routine._id}
+              data-dock-id={routine._id}
+              className={cn(
+                "hover:shadow-elev-2 transition-shadow",
+                dockSelected.has(routine._id) && DOCK_SELECTED_ROW_CLASS
+              )}
+            >
               <CardContent className="p-4">
                 <div className="flex items-start justify-between">
                   <div className="flex-1 min-w-0">
