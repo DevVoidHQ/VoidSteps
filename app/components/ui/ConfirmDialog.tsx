@@ -42,7 +42,9 @@ export function ConfirmDialog({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Enter") return;
       const t = e.target as HTMLElement;
-      if (t.matches("textarea, input, select")) return;
+      // A focused button answers for itself (Enter on Cancel cancels), so
+      // only confirm when focus is not on a control.
+      if (t.matches("textarea, input, select, button")) return;
       e.preventDefault();
       handleConfirm();
     };

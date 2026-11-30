@@ -318,6 +318,8 @@ export function ActivityTimeline({ step, paths, autoAdd = false }: ActivityTimel
                         role="button"
                         aria-label={`Time slot ${formatClock(e.start)} to ${formatClock(e.end)}, ${formatDurationHM(e.durationMs)}. Enter to edit.`}
                         onKeyDown={(ev) => {
+                          // Keys on the edit or delete button belong to that button.
+                          if (ev.target !== ev.currentTarget) return;
                           if (ev.key === "Enter") {
                             ev.preventDefault();
                             setAdding(null);

@@ -13,6 +13,64 @@ const devVoidTheme: ThemeTokens = {
   accent: "348 42% 58%", // #c26579
 };
 
+// Light themes. Light counterparts of the dark presets plus a warm paper one;
+// light or dark is inferred from the background, as everywhere else.
+const paperTheme: ThemeTokens = {
+  background: "40 33% 95%",
+  foreground: "30 12% 12%",
+  primary: "215 60% 38%",
+  accent: "16 65% 46%",
+};
+
+const githubLightTheme: ThemeTokens = {
+  background: "0 0% 100%",
+  foreground: "210 12% 16%", // #24292f
+  primary: "212 92% 45%", // #0969da
+  accent: "137 66% 30%", // #1a7f37
+};
+
+const solarizedLightTheme: ThemeTokens = {
+  background: "44 87% 94%", // #fdf6e3
+  foreground: "192 81% 14%", // #073642
+  primary: "205 69% 35%", // #268bd2, deepened for contrast
+  accent: "331 64% 44%", // #d33682, deepened for contrast
+};
+
+const catppuccinLatteTheme: ThemeTokens = {
+  background: "220 23% 95%", // #eff1f5
+  foreground: "234 16% 30%", // #4c4f69, a touch deeper
+  primary: "220 91% 50%", // #1e66f5
+  accent: "266 85% 55%", // #8839ef
+};
+
+const rosePineDawnTheme: ThemeTokens = {
+  background: "32 57% 95%", // #faf4ed
+  foreground: "248 19% 32%", // #575279, a touch deeper
+  primary: "197 53% 34%", // pine #286983
+  accent: "343 35% 50%", // love #b4637a
+};
+
+const nordLightTheme: ThemeTokens = {
+  background: "218 27% 94%", // snow storm #eceff4
+  foreground: "220 16% 22%", // #2e3440
+  primary: "213 32% 38%", // #5e81ac, deepened for contrast
+  accent: "354 42% 43%", // #bf616a, deepened for contrast
+};
+
+const gruvboxLightTheme: ThemeTokens = {
+  background: "48 87% 88%", // #fbf1c7
+  foreground: "20 5% 22%", // #3c3836
+  primary: "189 89% 25%", // #076678
+  accent: "358 100% 31%", // #9d0006
+};
+
+const oneLightTheme: ThemeTokens = {
+  background: "0 0% 98%", // #fafafa
+  foreground: "230 8% 24%", // #383a42
+  primary: "221 87% 50%", // #4078f2, deepened for contrast
+  accent: "301 63% 40%", // #a626a4
+};
+
 // Minimal dark - pure black/white + brand
 const darkTheme: ThemeTokens = {
   background: "0 0% 4%",
@@ -149,6 +207,14 @@ const synthwaveTheme: ThemeTokens = {
 
 export const themePresets = {
   devvoid: devVoidTheme,
+  paper: paperTheme,
+  githubLight: githubLightTheme,
+  solarizedLight: solarizedLightTheme,
+  catppuccinLatte: catppuccinLatteTheme,
+  rosePineDawn: rosePineDawnTheme,
+  nordLight: nordLightTheme,
+  gruvboxLight: gruvboxLightTheme,
+  oneLight: oneLightTheme,
   dark: darkTheme,
   ocean: oceanTheme,
   forest: forestTheme,

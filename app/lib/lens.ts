@@ -3,7 +3,7 @@ import { getDescendantPathIds } from "./path-utils";
 
 /**
  * The lens: one app-wide filter that every view looks through. Today, Steps,
- * Paths, Calendar, Day log, Analytics, Routines and the command bar all show
+ * Paths, Log, Analytics, Routines and the command bar all show
  * only what matches it. Sorting stays per view; the lens decides what is in.
  *
  * Within a dimension the choices are ORed (overdue OR due today), across

@@ -16,6 +16,8 @@ export interface LocalStep {
   sortOrder?: number;
   dueDate?: number;
   startDate?: number;
+  /** In Someday: kept, but out of Open and Today, with no date, until reviewed. */
+  someday?: boolean;
   timerStartedAt?: number;
   totalTimeSpentMs?: number;
   archived?: boolean;

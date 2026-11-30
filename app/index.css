@@ -80,11 +80,13 @@
   --raise: 0 0% 100%;
   --shade: hsl(var(--foreground) / 0.08);
   /* Light Layers is paper on a desk: the page is the tinted desk, cards and
-     popovers are near-white sheets with a tight contact shadow plus a soft
-     ambient one, docked panels sit a step darker than the page. */
+     popovers are lighter sheets of the same paper with a tight contact shadow
+     plus a soft ambient one, docked panels sit a step darker than the page.
+     Sheets keep some of the background's tint, so every panel (sidebar,
+     shortcuts, dock, cards, menus) follows the theme instead of staying white. */
   --surface-1: color-mix(in oklab, hsl(var(--background)), hsl(var(--foreground)) 5%);
-  --surface-2: color-mix(in oklab, hsl(var(--background)), white 92%);
-  --surface-3: white;
+  --surface-2: color-mix(in oklab, hsl(var(--background)), white 62%);
+  --surface-3: color-mix(in oklab, hsl(var(--background)), white 72%);
   --field: color-mix(in oklab, hsl(var(--background)), hsl(var(--foreground)) 6%);
   --elev-1: 0 1px 2px hsl(var(--foreground) / 0.1), 0 2px 6px hsl(var(--foreground) / 0.06);
   --elev-2: 0 1px 3px hsl(var(--foreground) / 0.1), 0 8px 20px hsl(var(--foreground) / 0.1);

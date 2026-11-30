@@ -20,6 +20,8 @@ export const createStep = async (args: {
   prioritizedToday?: boolean;
   dueDate?: number;
   startDate?: number;
+  /** Straight into Someday: no star, no due date. */
+  someday?: boolean;
 }) => {
   validateTitle(args.title);
   validateDescription(args.description);
@@ -44,10 +46,11 @@ export const createStep = async (args: {
     failed: false,
     pathId: args.pathId,
     routineId: args.routineId,
-    prioritizedToday: args.prioritizedToday ?? false,
+    prioritizedToday: args.someday ? false : (args.prioritizedToday ?? false),
     sortOrder: newSortOrder,
-    dueDate: args.dueDate,
-    startDate: args.startDate,
+    dueDate: args.someday ? undefined : args.dueDate,
+    startDate: args.someday ? undefined : args.startDate,
+    ...(args.someday ? { someday: true } : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -66,6 +69,7 @@ export const updateStep = async (args: {
   prioritizedToday?: boolean;
   dueDate?: number | null;
   startDate?: number | null;
+  someday?: boolean;
 }) => {
   if (args.title !== undefined) validateTitle(args.title);
   if (args.description !== undefined) validateDescription(args.description);
@@ -125,6 +129,26 @@ export const updateStep = async (args: {
     // Handle startDate (null clears)
     if ("startDate" in updates) {
       patchData.startDate = updates.startDate === null ? undefined : updates.startDate;
+    }
+
+    // Someday is a state with no date. Moving a step there drops its star and
+    // dates; starring it or giving it a due date brings it back out. Start
+    // dates are retired: leaving Someday clears any old one too, since a
+    // future start date is what used to put a step there.
+    if (updates.someday === true) {
+      patchData.someday = true;
+      patchData.prioritizedToday = false;
+      patchData.dueDate = undefined;
+      patchData.startDate = undefined;
+    } else if (
+      updates.someday === false ||
+      updates.prioritizedToday === true ||
+      typeof updates.dueDate === "number"
+    ) {
+      if (existing.someday || existing.startDate) {
+        patchData.someday = undefined;
+        patchData.startDate = undefined;
+      }
     }
 
     // Handle completedAt when completed status changes

@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Dialog as DialogPrimitive, VisuallyHidden } from "radix-ui";
-import { Bell, CalendarDays, ListTodo, Repeat, Star, Target, type LucideIcon } from "lucide-react";
+import { useLocation } from "react-router-dom";
+import {
+  Bell,
+  CalendarDays,
+  CircleDashed,
+  ListTodo,
+  Repeat,
+  Star,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useData } from "@/contexts/DataContext";
 import { useToast } from "@/contexts/ToastContext";
@@ -19,6 +29,7 @@ import {
 } from "@/lib/local-mutations";
 import { getPrioritizeDefault } from "@/lib/preferences";
 import { formatDateDisplay, parseDateInput } from "@/lib/date-utils";
+import { resolvePostponeDate } from "@/lib/postpone";
 import {
   activeToken,
   parseDateToken,
@@ -83,6 +94,18 @@ const TOKEN_SUGGESTIONS: Record<CaptureKind, { token: string; label: string }[]>
   reminder: REMINDER_TOKENS,
 };
 
+/**
+ * Where a new step lands. Chosen first with q, w or e (the same left hand
+ * cluster as review), or Enter for the page's default. It sticks while the bar
+ * stays open, so a run of steps can be dumped into one bucket.
+ */
+type Bucket = "today" | "open" | "someday";
+const BUCKETS: { id: Bucket; key: string; label: string; icon: LucideIcon; hint: string }[] = [
+  { id: "today", key: "q", label: "Today", icon: Star, hint: "starred, due today" },
+  { id: "open", key: "w", label: "Open", icon: ListTodo, hint: "on your list" },
+  { id: "someday", key: "e", label: "Someday", icon: CircleDashed, hint: "no date" },
+];
+
 interface QuickCaptureProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -111,6 +134,17 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
   const onCloseAutoFocus = useReturnFocus(open);
   // An existing step opened from the matches. Outlives the capture bar.
   const [openStepId, setOpenStepId] = useState<string | null>(null);
+  const location = useLocation();
+  const defaultBucket: Bucket =
+    location.pathname === "/steps" && new URLSearchParams(location.search).get("view") === "someday"
+      ? "someday"
+      : location.pathname === "/" || getPrioritizeDefault()
+        ? "today"
+        : "open";
+  // Steps pick a bucket before the title; other kinds go straight to typing.
+  const [bucket, setBucket] = useState<Bucket | null>(null);
+  const choosing = kind === "step" && bucket === null;
+  const chooserRef = useRef<HTMLDivElement>(null);
 
   const paths = useMemo(() => activePaths || [], [activePaths]);
   const rawToken = useMemo(() => activeToken(text, caret), [text, caret]);
@@ -152,6 +186,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
   useEffect(() => {
     if (!open) return;
     setOpenStepId(null);
+    setBucket(null);
     setText("");
     setCaret(0);
     setDismissed(false);
@@ -187,11 +222,14 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
     try {
       if (kind === "step") {
         const step = parseStepCapture(text, paths);
+        const typedDue = parseDateInput(step.dueDate ?? "");
+        // Typed tokens still win: * stars it and @date sets the due date.
         await createStep({
           title,
           pathId: step.pathId,
-          dueDate: parseDateInput(step.dueDate ?? ""),
-          prioritizedToday: step.prioritizedToday || getPrioritizeDefault(),
+          someday: bucket === "someday" && !step.prioritizedToday && typedDue === undefined,
+          dueDate: typedDue ?? (bucket === "today" ? resolvePostponeDate("today") : undefined),
+          prioritizedToday: step.prioritizedToday || bucket === "today",
         });
       } else if (kind === "path") {
         const path = parsePathCapture(text, paths);
@@ -229,6 +267,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
     }
   }, [
     kind,
+    bucket,
     preview.title,
     text,
     paths,
@@ -342,7 +381,8 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
             className="relative z-10 w-full max-w-2xl outline-none animate-in slide-in-from-top-4 fade-in-0 duration-150"
             onOpenAutoFocus={(e) => {
               e.preventDefault();
-              inputRef.current?.focus();
+              if (kind === "step") chooserRef.current?.focus();
+              else inputRef.current?.focus();
             }}
             onCloseAutoFocus={onCloseAutoFocus}
             onEscapeKeyDown={handleEscape}
@@ -350,40 +390,92 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
             <VisuallyHidden.Root asChild>
               <DialogPrimitive.Title>New {KINDS[kind].label.toLowerCase()}</DialogPrimitive.Title>
             </VisuallyHidden.Root>
-            <div className="overflow-hidden rounded-xl bg-popover shadow-elev-3">
-              <div className="flex items-center gap-2 px-4">
-                <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-muted px-2 py-1 type-meta text-muted-foreground">
-                  <KindIcon className="h-3 w-3" />
-                  {KINDS[kind].label}
-                </span>
-                <input
-                  ref={inputRef}
-                  value={text}
-                  onChange={(e) => {
-                    setText(e.target.value);
-                    setCaret(e.target.selectionStart ?? e.target.value.length);
-                    setDismissed(false);
-                  }}
-                  onKeyUp={syncCaret}
-                  onClick={syncCaret}
-                  onKeyDown={handleKeyDown}
-                  maxLength={MAX_TITLE_LENGTH + 80}
-                  placeholder={KINDS[kind].placeholder}
-                  className="h-14 w-full bg-transparent type-prompt text-foreground placeholder:text-muted-foreground focus:!outline-none focus-visible:!outline-none"
-                />
+            {choosing ? (
+              <div
+                ref={chooserRef}
+                tabIndex={-1}
+                role="group"
+                aria-label="Where does it go?"
+                onKeyDown={(e) => {
+                  if (e.metaKey || e.ctrlKey || e.altKey) return;
+                  const k = e.key.toLowerCase();
+                  const picked =
+                    k === "enter" ? defaultBucket : BUCKETS.find((b) => b.key === k)?.id;
+                  if (!picked) return;
+                  e.preventDefault();
+                  setBucket(picked);
+                  requestAnimationFrame(() => inputRef.current?.focus());
+                }}
+                className="overflow-hidden rounded-xl bg-popover p-4 shadow-elev-3 outline-none"
+              >
+                <p className="type-meta text-muted-foreground">New step: where does it go?</p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {BUCKETS.map((b) => (
+                    <button
+                      key={b.id}
+                      type="button"
+                      tabIndex={-1}
+                      onClick={() => {
+                        setBucket(b.id);
+                        requestAnimationFrame(() => inputRef.current?.focus());
+                      }}
+                      className={cn(
+                        "flex items-center gap-2 rounded-lg bg-muted px-3 py-3 text-left type-body text-foreground transition-colors hover:bg-muted/70",
+                        b.id === defaultBucket && "ring-1 ring-primary/50"
+                      )}
+                    >
+                      <kbd className="rounded bg-card px-1.5 font-mono type-meta text-muted-foreground">
+                        {b.key}
+                      </kbd>
+                      <b.icon className="h-3.5 w-3.5 opacity-70" />
+                      <span>{b.label}</span>
+                    </button>
+                  ))}
+                </div>
+                <p className="mt-3 type-meta text-muted-foreground/70">
+                  enter {BUCKETS.find((b) => b.id === defaultBucket)?.label.toLowerCase()} · esc
+                  close
+                </p>
               </div>
+            ) : (
+              <div className="overflow-hidden rounded-xl bg-popover shadow-elev-3">
+                <div className="flex items-center gap-2 px-4">
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-muted px-2 py-1 type-meta text-muted-foreground">
+                    <KindIcon className="h-3 w-3" />
+                    {KINDS[kind].label}
+                    {kind === "step" && bucket && (
+                      <> · {BUCKETS.find((b) => b.id === bucket)?.label}</>
+                    )}
+                  </span>
+                  <input
+                    ref={inputRef}
+                    value={text}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      setCaret(e.target.selectionStart ?? e.target.value.length);
+                      setDismissed(false);
+                    }}
+                    onKeyUp={syncCaret}
+                    onClick={syncCaret}
+                    onKeyDown={handleKeyDown}
+                    maxLength={MAX_TITLE_LENGTH + 80}
+                    placeholder={KINDS[kind].placeholder}
+                    className="h-14 w-full bg-transparent type-prompt text-foreground placeholder:text-muted-foreground focus:!outline-none focus-visible:!outline-none"
+                  />
+                </div>
 
-              <div className="flex flex-wrap items-center gap-2 mt-1 px-4 py-2 type-meta">
-                {preview.chips.map((chip, i) => (
-                  <ChipView key={i} icon={chip.icon} tone={chip.tone}>
-                    {chip.text}
-                  </ChipView>
-                ))}
-                <span className="ml-auto text-muted-foreground/70">
-                  {preview.title ? "enter create" : KINDS[kind].hint} · esc close
-                </span>
+                <div className="flex flex-wrap items-center gap-2 mt-1 px-4 py-2 type-meta">
+                  {preview.chips.map((chip, i) => (
+                    <ChipView key={i} icon={chip.icon} tone={chip.tone}>
+                      {chip.text}
+                    </ChipView>
+                  ))}
+                  <span className="ml-auto text-muted-foreground/70">
+                    {preview.title ? "enter create" : KINDS[kind].hint} · esc close
+                  </span>
+                </div>
               </div>
-            </div>
+            )}
 
             {suggestions.length === 0 && matches.length > 0 && (
               <section

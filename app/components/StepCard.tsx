@@ -31,8 +31,11 @@ import {
   Trash2,
   X,
   XCircle,
+  CircleDashed,
 } from "lucide-react";
 import { clearReveal, closeStep, toggleStep, useStepExpansion } from "@/lib/expanded-step";
+import { DOCK_SELECTED_CLASS, useDockSelected } from "@/lib/dock";
+import { onStepActionRequest } from "@/lib/step-action-request";
 import { cn } from "@/lib/cn";
 import type { ReactNode } from "react";
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -40,6 +43,11 @@ import { Popover } from "radix-ui";
 
 // Card tags: the Badge look at regular weight, so the title leads.
 const TAG = "font-normal";
+
+/** Someday is a flag; an old future start date (retired) counts too. */
+function isInSomeday(step: Step): boolean {
+  return !!step.someday || (!!step.startDate && step.startDate > Date.now());
+}
 
 type StepActionKey = "failed" | "timer" | "priority" | "postpone" | "open" | "edit" | "delete";
 // The same buttons on every card, no configuration. Everything else lives in
@@ -266,7 +274,12 @@ function StepCardComponent({
   // The open card's numbered strip: completing first, then every action.
   // 1 to 9 run them while the card is open. Postpone here is the general
   // form: any amount or day.
-  const strip: (Omit<ActionDesc, "key"> & { key: StepActionKey | "complete" })[] = [
+  // Someday sits on 0, outside the 1 to 9 run, the same key as in the dock.
+  const inSomeday = isInSomeday(step);
+  const strip: (Omit<ActionDesc, "key"> & {
+    key: StepActionKey | "complete" | "someday";
+    hotkey?: string;
+  })[] = [
     {
       key: "complete" as const,
       available: true,
@@ -282,13 +295,23 @@ function StepCardComponent({
           : d
       ),
   ].slice(0, 9);
+  if (!step.completed && !step.failed) {
+    strip.push({
+      key: "someday",
+      hotkey: "0",
+      available: true,
+      label: inSomeday ? "Out of Someday" : "Someday",
+      icon: <CircleDashed className="w-4 h-4" />,
+      onClick: () => onSaveEdit(step._id, { someday: !inSomeday }),
+    });
+  }
 
   // First click on a confirm action arms it; second click runs it. Other clicks
   // run immediately and disarm any pending confirm.
   const runAction = (
-    d: Pick<ActionDesc, "confirm" | "onClick"> & { key: StepActionKey | "complete" }
+    d: Pick<ActionDesc, "confirm" | "onClick"> & { key: StepActionKey | "complete" | "someday" }
   ) => {
-    if (d.confirm && d.key !== "complete" && confirmAction !== d.key) {
+    if (d.confirm && d.key !== "complete" && d.key !== "someday" && confirmAction !== d.key) {
       armConfirm(d.key);
       return; // keep the menu open so the second click is reachable
     }
@@ -300,6 +323,7 @@ function StepCardComponent({
   // Open card: number keys run the strip, Esc closes. Refs keep the window
   // listener on the latest closures without re-binding every render.
   const { open, reveal } = useStepExpansion(step._id);
+  const dockSelected = useDockSelected(step._id);
   const keyTarget = useRef({ strip, runAction });
   useLayoutEffect(() => {
     keyTarget.current = { strip, runAction };
@@ -317,11 +341,18 @@ function StepCardComponent({
         closeStep();
         return;
       }
-      const n = Number(e.key);
       const { strip, runAction } = keyTarget.current;
-      if (Number.isInteger(n) && n >= 1 && n <= strip.length) {
+      const byHotkey = strip.find((d) => d.hotkey === e.key);
+      if (byHotkey) {
         e.preventDefault();
-        runAction(strip[n - 1]);
+        runAction(byHotkey);
+        return;
+      }
+      const numbered = strip.filter((d) => !d.hotkey);
+      const n = Number(e.key);
+      if (Number.isInteger(n) && n >= 1 && n <= numbered.length) {
+        e.preventDefault();
+        runAction(numbered[n - 1]);
       }
     };
     window.addEventListener("keydown", onKey);
@@ -332,6 +363,17 @@ function StepCardComponent({
     setPostponing(false);
     toggleStep(step._id);
   };
+
+  // The dock can ask this card to run one of its own actions (they open
+  // dialogs only the card owns). Read through the ref for the latest strip.
+  useEffect(
+    () =>
+      onStepActionRequest((id, action) => {
+        if (id !== step._id) return;
+        keyTarget.current.strip.find((d) => d.key === action)?.onClick();
+      }),
+    [step._id]
+  );
 
   // Opened from the command bar: bring the card into view and focus it.
   const cardRef = useRef<HTMLDivElement>(null);
@@ -365,7 +407,11 @@ function StepCardComponent({
             toggle();
           }
         }}
-        className="rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        data-dock-selected={dockSelected || undefined}
+        className={cn(
+          "rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          dockSelected && DOCK_SELECTED_CLASS
+        )}
       >
         <Card className={cn(cardClasses, open && "shadow-elev-2")}>
           <CardContent className="p-3">
@@ -579,7 +625,7 @@ function StepCardComponent({
                       <button
                         key={d.key}
                         type="button"
-                        aria-keyshortcuts={String(i + 1)}
+                        aria-keyshortcuts={d.hotkey ?? String(i + 1)}
                         onClick={() => runAction(d)}
                         className={cn(
                           "inline-flex items-center gap-2 rounded-md px-2.5 py-1.5 type-label transition-colors",
@@ -590,7 +636,7 @@ function StepCardComponent({
                               : "bg-field text-foreground hover:bg-muted"
                         )}
                       >
-                        <kbd className="type-kbd text-muted-foreground">{i + 1}</kbd>
+                        <kbd className="type-kbd text-muted-foreground">{d.hotkey ?? i + 1}</kbd>
                         <span className="flex h-4 w-4 items-center justify-center">{d.icon}</span>
                         {armed ? "Press again to fail" : d.label}
                       </button>
@@ -703,6 +749,7 @@ export const StepCard = memo(StepCardComponent, (prevProps, nextProps) => {
     prevProps.step.path?._id === nextProps.step.path?._id &&
     prevProps.step.dueDate === nextProps.step.dueDate &&
     prevProps.step.startDate === nextProps.step.startDate &&
+    prevProps.step.someday === nextProps.step.someday &&
     prevProps.step.timerStartedAt === nextProps.step.timerStartedAt &&
     prevProps.step.totalTimeSpentMs === nextProps.step.totalTimeSpentMs &&
     prevProps.step.routineId === nextProps.step.routineId &&

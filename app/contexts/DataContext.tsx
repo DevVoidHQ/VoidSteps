@@ -16,11 +16,11 @@ interface DataContextType {
   activeSteps: Step[] | undefined;
   failedSteps: Step[] | undefined;
   completedStepsToday: Step[] | undefined;
-  upcomingSteps: Step[] | undefined;
+  somedaySteps: Step[] | undefined;
   userSettings: LocalUserSettings | undefined;
   isLoading: boolean;
   // Helpers
-  isStepUpcoming: (step: Step) => boolean;
+  isStepSomeday: (step: Step) => boolean;
   // Timer. Several steps can run at once, so this is a set rather than an id.
   // Ordered newest start first, which makes [0] the one the timer bar adopts.
   runningTimerStepIds: string[];
@@ -151,14 +151,21 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [turnoverMinutes]);
 
-  // Active steps: not completed, not failed, not archived, startDate <= startOfToday or no startDate
+  // Someday: the no-date state. Start dates are retired, so a step left with an
+  // old future start date (an older backup, say) also counts as Someday.
+  const isStepSomeday = useCallback(
+    (step: Step) => !!step.someday || (!!step.startDate && step.startDate > startOfToday),
+    [startOfToday]
+  );
+
+  // Active steps: not completed, not failed, not archived, not in Someday
   const activeSteps = useMemo(() => {
     if (!allSteps) return undefined;
     const active = allSteps.filter((step) => {
       if (step.archived) return false;
       if (step.completed) return false;
       if (step.failed) return false;
-      if (step.startDate && step.startDate > startOfToday) return false;
+      if (isStepSomeday(step)) return false;
       return true;
     });
     // Sort by sortOrder ascending, fallback to createdAt
@@ -167,7 +174,7 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const orderB = b.sortOrder ?? (typeof b.createdAt === "number" ? b.createdAt : 0);
       return orderA - orderB;
     });
-  }, [allSteps, startOfToday]);
+  }, [allSteps, isStepSomeday]);
 
   // Failed steps (exclude archived)
   const failedSteps = useMemo(() => {
@@ -187,19 +194,13 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
     );
   }, [allSteps, startOfToday]);
 
-  // Upcoming steps: not completed, not failed, not archived, startDate > startOfToday
-  const upcomingSteps = useMemo(() => {
+  // Someday steps: open (not done, failed or archived) and parked in Someday
+  const somedaySteps = useMemo(() => {
     if (!allSteps) return undefined;
     return allSteps
-      .filter((step) => {
-        if (step.archived) return false;
-        if (step.completed) return false;
-        if (step.failed) return false;
-        if (!step.startDate || step.startDate <= startOfToday) return false;
-        return true;
-      })
-      .sort((a, b) => (a.startDate ?? 0) - (b.startDate ?? 0));
-  }, [allSteps, startOfToday]);
+      .filter((step) => !step.archived && !step.completed && !step.failed && isStepSomeday(step))
+      .sort((a, b) => (a.updatedAt ?? 0) - (b.updatedAt ?? 0));
+  }, [allSteps, isStepSomeday]);
 
   const isLoading =
     localSteps === undefined || localPaths === undefined || localRoutines === undefined;
@@ -215,14 +216,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .map((s) => s._id);
   }, [allSteps]);
 
-  // isStepUpcoming helper - same turnover boundary as activeSteps/upcomingSteps
-  // so a deferred step can't read "upcoming" in one place and "active" in another.
-  const isStepUpcoming = useCallback(
-    (step: Step) => {
-      return !!step.startDate && step.startDate > startOfToday;
-    },
-    [startOfToday]
-  );
 
   const value = useMemo(
     () => ({
@@ -236,10 +229,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       activeSteps,
       failedSteps,
       completedStepsToday,
-      upcomingSteps,
+      somedaySteps,
       userSettings,
       isLoading,
-      isStepUpcoming,
+      isStepSomeday,
       runningTimerStepIds,
     }),
     [
@@ -253,10 +246,10 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       activeSteps,
       failedSteps,
       completedStepsToday,
-      upcomingSteps,
+      somedaySteps,
       userSettings,
       isLoading,
-      isStepUpcoming,
+      isStepSomeday,
       runningTimerStepIds,
     ]
   );

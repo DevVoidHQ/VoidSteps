@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { TOGGLE_FOCUS_EVENT, setFocusFullscreen, useFocusFullscreen } from "@/lib/focus-mode";
 import { createPortal } from "react-dom";
 import {
   Timer,
@@ -36,12 +37,7 @@ import {
 } from "@/lib/preferences";
 import { FOCUS_IMAGE_SCRIM, focusBackgroundCss } from "@/lib/focus-background";
 import { useFocusMedia } from "@/lib/focus-media";
-import {
-  CUSTOM_TRACK_ID,
-  TRACK_ARTIST,
-  findBundledTrack,
-  shouldPlayFocusAudio,
-} from "@/lib/focus-tracks";
+import { CUSTOM_TRACK_ID, TRACK_ARTIST, findBundledTrack } from "@/lib/focus-tracks";
 import { IconButton } from "@/components/ui/IconButton";
 import type { Step } from "@/types/index";
 
@@ -84,7 +80,7 @@ export default function GlobalTimerBar() {
   // The step the bar is tracking. While a timer runs we adopt it; on pause the
   // timer stops accruing but the bar (and this id) stay so it can be resumed.
   const [focusId, setFocusId] = useState<string | null>(readFocusId);
-  const [fullscreen, setFullscreen] = useState(false);
+  const fullscreen = useFocusFullscreen();
   const [collapsed, setCollapsed] = useState(false);
 
   const hidden = useTimerBarHidden();
@@ -116,7 +112,7 @@ export default function GlobalTimerBar() {
   // force fullscreen. Read the pref live so toggling it takes effect next play.
   useEffect(() => {
     const handler = () => {
-      if (getOpenFocusOnPlay()) setFullscreen(true);
+      if (getOpenFocusOnPlay()) setFocusFullscreen(true);
     };
     window.addEventListener(TIMER_STARTED_EVENT, handler);
     return () => window.removeEventListener(TIMER_STARTED_EVENT, handler);
@@ -132,40 +128,6 @@ export default function GlobalTimerBar() {
     isRunning ? step?.timerStartedAt : undefined,
     step?.totalTimeSpentMs || 0
   );
-
-  // Focus audio is owned here, not by FocusMode, because FocusMode unmounts the
-  // moment you leave fullscreen and an unmounted <audio> stops playing. The bar
-  // is mounted for as long as there is a timer at all, so the track survives
-  // exiting fullscreen and keeps playing while the work does.
-  const audioOn = useFocusAudioOn();
-  const volume = useFocusVolume();
-  const trackId = useFocusTrack();
-  const { url: customAudioUrl } = useFocusMedia("audio");
-  const bundledTrack = findBundledTrack(trackId);
-  // A bundled track plays from public/; "custom" plays the user's own file.
-  const audioUrl = trackId === CUSTOM_TRACK_ID ? customAudioUrl : (bundledTrack?.src ?? null);
-  const audioRef = useRef<HTMLAudioElement>(null);
-
-  const audioShouldPlay = shouldPlayFocusAudio({
-    audioOn,
-    hasTrack: !!audioUrl,
-    fullscreen,
-    timerRunning: isRunning,
-  });
-
-  useEffect(() => {
-    const el = audioRef.current;
-    if (!el) return;
-    el.volume = volume;
-    if (audioShouldPlay) {
-      // Autoplay can still be refused; starting a timer or opening focus mode
-      // is a user gesture, but never let a rejected promise surface as an
-      // unhandled rejection.
-      el.play().catch(() => {});
-    } else {
-      el.pause();
-    }
-  }, [audioShouldPlay, volume, audioUrl]);
 
   // Surface the running timer in the tab title so a backgrounded PWA tab still
   // shows it (there's no service-worker notification channel).
@@ -193,7 +155,7 @@ export default function GlobalTimerBar() {
 
   const hide = useCallback(() => {
     setTimerBarHidden(true);
-    setFullscreen(false);
+    setFocusFullscreen(false);
     toast.success("Timer bar hidden. Bring it back in Settings, under Focus.");
   }, [toast]);
 
@@ -211,7 +173,7 @@ export default function GlobalTimerBar() {
       }
       setFocusId(null);
       writeFocusId(null);
-      setFullscreen(false);
+      setFocusFullscreen(false);
     },
     [runningSteps]
   );
@@ -251,11 +213,25 @@ export default function GlobalTimerBar() {
     moveOnFrom(step._id);
   }, [step, isRunning, stopTimer, toggleCompletion, toast, moveOnFrom]);
 
+  // f and the command bar toggle focus mode; with no timer there is nothing
+  // to focus on, so say how to get one.
+  useEffect(() => {
+    const onToggle = () => {
+      if (!step) {
+        toast.info("Start a timer to use focus mode");
+        return;
+      }
+      setFocusFullscreen((v) => !v);
+    };
+    window.addEventListener(TOGGLE_FOCUS_EVENT, onToggle);
+    return () => window.removeEventListener(TOGGLE_FOCUS_EVENT, onToggle);
+  }, [step, toast]);
+
   // Esc exits fullscreen
   useEffect(() => {
     if (!fullscreen) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setFullscreen(false);
+      if (e.key === "Escape") setFocusFullscreen(false);
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
@@ -301,10 +277,6 @@ export default function GlobalTimerBar() {
 
   return (
     <>
-      {/* Rendered here rather than inside FocusMode so leaving fullscreen does
-          not unmount it mid-track. */}
-      {audioUrl && <audio ref={audioRef} src={audioUrl} loop />}
-
       {/* Compact running-timer bar. Bottom-center on mobile (clears the header /
           menu button), top-center on md+. Hidden removes the bar and the focus
           view, never the timers: they keep running, keep their music, and stay
@@ -357,7 +329,7 @@ export default function GlobalTimerBar() {
               aria-label="Open focus mode"
               variant="ghost"
               size="icon-sm"
-              onClick={() => setFullscreen(true)}
+              onClick={() => setFocusFullscreen(true)}
             />
             <IconButton
               icon={<Minus className="w-4 h-4 text-muted-foreground" />}
@@ -389,7 +361,7 @@ export default function GlobalTimerBar() {
             setFocusId(id);
             writeFocusId(id);
           }}
-          onExit={() => setFullscreen(false)}
+          onExit={() => setFocusFullscreen(false)}
         />
       )}
     </>

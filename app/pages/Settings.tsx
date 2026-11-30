@@ -16,6 +16,7 @@ import UpdateSettings from "@/components/UpdateSettings";
 import type { ThemeColors } from "@/contexts/ThemeContext";
 import { PRESET_THEMES, useTheme } from "@/contexts/ThemeContext";
 import { useToast } from "@/contexts/ToastContext";
+import { useDock } from "@/lib/dock";
 import { seedDemoData } from "@/lib/seed-demo";
 import { THEME_AI_PROMPT } from "@/lib/theme-ai-prompt";
 import { Check, Copy, Dices, RotateCcw, Save, Shuffle, Sparkles, Trash2 } from "lucide-react";
@@ -200,6 +201,23 @@ export default function Settings() {
       setSeeding(false);
     }
   };
+
+  useDock({
+    menus: [
+      {
+        id: "tab",
+        label: "Section",
+        key: "o",
+        title: "Settings",
+        options: SETTINGS_TABS.map((t) => ({
+          id: t,
+          label: t === "keybinds" ? "Keybinds" : t[0].toUpperCase() + t.slice(1),
+          active: t === tab,
+          run: () => setSearchParams({ tab: t }, { replace: true }),
+        })),
+      },
+    ],
+  });
 
   return (
     <div className="space-y-6 max-w-5xl mx-auto">
