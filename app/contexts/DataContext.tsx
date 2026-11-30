@@ -216,7 +216,6 @@ export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children
       .map((s) => s._id);
   }, [allSteps]);
 
-
   const value = useMemo(
     () => ({
       paths,

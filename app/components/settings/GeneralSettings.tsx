@@ -202,7 +202,6 @@ export default function GeneralSettings() {
               options={modeOptions}
             />
           </div>
-
         </CardContent>
       </Card>
 
