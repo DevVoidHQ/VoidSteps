@@ -190,3 +190,24 @@ export function dockActionsFor(spec: DockSpec | null, ids: string[]): DockAction
   if (!spec?.actions) return [];
   return typeof spec.actions === "function" ? spec.actions(ids) : spec.actions;
 }
+
+/**
+ * Takeover: while a capture bar (new step, routine, path, reminder) is open it
+ * sits where the dock is, so the dock steps aside and comes back when it closes.
+ */
+let takeover = false;
+const takeoverListeners = new Set<() => void>();
+export function setDockTakeover(on: boolean) {
+  if (takeover === on) return;
+  takeover = on;
+  takeoverListeners.forEach((l) => l());
+}
+export function useDockTakeover(): boolean {
+  return useSyncExternalStore(
+    (l) => {
+      takeoverListeners.add(l);
+      return () => takeoverListeners.delete(l);
+    },
+    () => takeover
+  );
+}

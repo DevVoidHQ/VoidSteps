@@ -28,6 +28,7 @@ import {
   MAX_TITLE_LENGTH,
 } from "@/lib/local-mutations";
 import { getPrioritizeDefault } from "@/lib/preferences";
+import { setDockTakeover } from "@/lib/dock";
 import { formatDateDisplay, parseDateInput } from "@/lib/date-utils";
 import { resolvePostponeDate } from "@/lib/postpone";
 import {
@@ -182,6 +183,13 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
         .map((t) => ({ insert: t.token, label: t.label, hint: t.token })),
     ].slice(0, 6);
   }, [token, paths, kind]);
+
+  // On desktop the bar opens in the dock's place; the dock hides meanwhile.
+  useEffect(() => {
+    if (!open) return;
+    setDockTakeover(true);
+    return () => setDockTakeover(false);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -372,13 +380,14 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
   return (
     <DialogPrimitive.Root open onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
-        {/* Top third like the command bar; suggestions drop below the input. */}
-        <div className="fixed inset-0 z-[110] flex items-start justify-center px-4 pt-[20vh]">
-          <DialogPrimitive.Overlay className="absolute inset-0 bg-black/50 animate-in fade-in-0 duration-150" />
+        {/* Desktop: the bar opens where the dock is and lists grow upward from
+            it. Phones have no dock, so it sits in the top third there. */}
+        <div className="fixed inset-0 z-[110] flex items-start justify-center px-4 pt-[20vh] md:items-end md:pb-5 md:pt-0">
+          <DialogPrimitive.Overlay className="absolute inset-0 bg-black/50 animate-in fade-in-0 duration-150 md:bg-black/15" />
 
           <DialogPrimitive.Content
             aria-describedby={undefined}
-            className="relative z-10 w-full max-w-2xl outline-none animate-in slide-in-from-top-4 fade-in-0 duration-150"
+            className="relative z-10 flex w-full max-w-2xl flex-col gap-2 outline-none animate-in slide-in-from-top-4 fade-in-0 duration-150 md:flex-col-reverse md:slide-in-from-top-0 md:slide-in-from-bottom-2"
             onOpenAutoFocus={(e) => {
               e.preventDefault();
               if (kind === "step") chooserRef.current?.focus();
@@ -406,7 +415,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
                   setBucket(picked);
                   requestAnimationFrame(() => inputRef.current?.focus());
                 }}
-                className="overflow-hidden rounded-xl bg-popover p-4 shadow-elev-3 outline-none"
+                className="overflow-hidden rounded-2xl border border-border bg-popover p-4 shadow-elev-3 outline-none"
               >
                 <p className="type-meta text-muted-foreground">New step: where does it go?</p>
                 <div className="mt-3 grid grid-cols-3 gap-2">
@@ -438,7 +447,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
                 </p>
               </div>
             ) : (
-              <div className="overflow-hidden rounded-xl bg-popover shadow-elev-3">
+              <div className="overflow-hidden rounded-2xl border border-border bg-popover shadow-elev-3">
                 <div className="flex items-center gap-2 px-4">
                   <span className="inline-flex shrink-0 items-center gap-1.5 rounded bg-muted px-2 py-1 type-meta text-muted-foreground">
                     <KindIcon className="h-3 w-3" />
@@ -480,7 +489,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
             {suggestions.length === 0 && matches.length > 0 && (
               <section
                 aria-label="You may already have this"
-                className="mt-2 overflow-hidden rounded-xl bg-popover p-1 shadow-elev-3"
+                className="overflow-hidden rounded-xl bg-popover p-1 shadow-elev-3"
               >
                 <p className="px-3 pb-1 pt-2 type-meta text-muted-foreground">
                   You may already have this
@@ -521,7 +530,7 @@ export default function QuickCapture({ open, onOpenChange, kind = "step" }: Quic
             {suggestions.length > 0 && (
               <ul
                 role="listbox"
-                className="mt-2 max-h-[17rem] overflow-y-auto rounded-xl bg-popover p-1 shadow-elev-3"
+                className="max-h-[17rem] overflow-y-auto rounded-xl bg-popover p-1 shadow-elev-3"
               >
                 {suggestions.map((suggestion, i) => (
                   <li key={`${suggestion.insert}-${i}`}>
