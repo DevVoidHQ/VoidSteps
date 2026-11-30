@@ -14,6 +14,7 @@ import {
   useDockState,
   type DockAction,
   type DockOption,
+  useDockTakeover,
 } from "@/lib/dock";
 
 /**
@@ -89,6 +90,7 @@ function Kbd({ k }: { k?: string }) {
 
 export default function Dock() {
   const { spec, selected } = useDockState();
+  const takenOver = useDockTakeover();
   const toast = useToast();
   const { undo } = useUndoActions();
   const [mode, setMode] = useState<Mode>({ kind: "idle" });
@@ -591,7 +593,14 @@ export default function Dock() {
   }
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-40 hidden justify-center md:flex">
+    <div
+      aria-hidden={takenOver || undefined}
+      className={cn(
+        "pointer-events-none fixed inset-x-0 bottom-5 z-40 hidden justify-center transition-opacity duration-150 md:flex",
+        // A capture bar sits here while it is open; the dock steps aside.
+        takenOver && "invisible opacity-0"
+      )}
+    >
       <motion.div
         data-dock-root
         role="toolbar"
