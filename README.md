@@ -108,11 +108,13 @@ your copyright; it is a licence grant, not an assignment.
 
 Copyright (C) 2026 Aneesh Bhat
 
-**Code is licensed under GPL-3.0-or-later.** See [LICENSE](LICENSE). You may use,
+**Code is licensed under AGPL-3.0-or-later.** See [LICENSE](LICENSE). You may use,
 modify and redistribute it, including commercially. If you distribute a modified
-build, you must ship its source under the same licence.
+build, or run a modified version as a service others use over a network (a sync
+server, for example), you must offer its source under the same licence.
+Releases up to v0.6.1 were published under GPL-3.0-or-later.
 
-**Bundled assets are not GPL.** The five focus-mode tracks are CC0 1.0 Universal by
+**Bundled assets are not AGPL.** The five focus-mode tracks are CC0 1.0 Universal by
 [HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/public-domain-lofi). They
 carry their own terms and are not covered by the code licence. Every bundled asset,
 its source and its licence are listed in [CREDITS.md](CREDITS.md).
