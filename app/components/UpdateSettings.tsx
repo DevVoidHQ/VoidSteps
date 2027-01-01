@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { Button } from "@/components/ui/Button";
+import UpdateControls from "@/components/UpdateControls";
 import { Card, CardContent } from "@/components/ui/Card";
 import { Toggle } from "@/components/ui/Toggle";
 import { setAutoUpdateCheck, useAutoUpdateCheck } from "@/lib/preferences";
-import { installUpdate, isDesktop, runUpdateCheck, useUpdaterStatus } from "@/lib/updater";
+import { isDesktop } from "@/lib/updater";
 
 /**
  * Version, a manual check, and the switch that stops the app talking to the
@@ -14,7 +14,6 @@ import { installUpdate, isDesktop, runUpdateCheck, useUpdaterStatus } from "@/li
  */
 export default function UpdateSettings() {
   const autoCheck = useAutoUpdateCheck();
-  const status = useUpdaterStatus();
   const [version, setVersion] = useState<string | null>(null);
 
   useEffect(() => {
@@ -23,8 +22,6 @@ export default function UpdateSettings() {
       .then(setVersion)
       .catch(() => setVersion(null));
   }, []);
-
-  const busy = status.phase === "checking" || status.phase === "installing";
 
   return (
     <Card>
@@ -38,35 +35,7 @@ export default function UpdateSettings() {
           </p>
         </div>
 
-        {isDesktop() && (
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={busy}
-              onClick={() => void runUpdateCheck(true)}
-            >
-              {status.phase === "checking" ? "Checking…" : "Check for updates"}
-            </Button>
-            {status.phase === "current" && (
-              <span className="type-body text-muted-foreground">You are up to date.</span>
-            )}
-            {status.phase === "available" && (
-              <Button size="sm" onClick={() => void installUpdate()}>
-                Install {status.update.version} and restart
-              </Button>
-            )}
-            {status.phase === "installing" && (
-              <span className="type-body text-muted-foreground">
-                Installing {status.version}
-                {status.percent === null ? "…" : `… ${status.percent}%`}
-              </span>
-            )}
-            {status.phase === "error" && (
-              <span className="type-body text-destructive-ink">{status.message}</span>
-            )}
-          </div>
-        )}
+        <UpdateControls />
 
         <Toggle
           size="sm"

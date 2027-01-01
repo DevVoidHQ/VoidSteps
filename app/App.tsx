@@ -5,6 +5,7 @@ import { ToastProvider } from "@/contexts/ToastContext";
 import { AppLifecycleProvider } from "@/contexts/AppLifecycleContext";
 import { DataProvider } from "@/contexts/DataContext";
 import { LensProvider } from "@/contexts/LensContext";
+import FirstLaunch from "@/components/FirstLaunch";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import Layout from "@/components/Layout";
 import { useEscapeFullscreenGuard } from "@/hooks/useEscapeFullscreenGuard";
@@ -123,7 +124,9 @@ export default function App() {
     <BrowserRouter>
       <ThemeProvider>
         <ToastProvider>
-          <AppRoutes />
+          <FirstLaunch>
+            <AppRoutes />
+          </FirstLaunch>
         </ToastProvider>
       </ThemeProvider>
     </BrowserRouter>

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { db, type LocalRoutine } from "./db";
-import { updateRoutine } from "./mutations/routines";
+import { db } from "@/test/core";
+import type { LocalRoutine } from "./db";
+import { updateRoutine } from "./mutations";
 import { spawnDueRoutines } from "./routine-spawner";
 
 const routine: LocalRoutine = {
@@ -25,8 +26,9 @@ it("concurrent runs create one step and advance the schedule", async () => {
   expect((await db.routines.get("r"))!.nextOccurrence).toBeGreaterThan(Date.now());
 });
 it("rolls back the step if advancing the routine fails", async () => {
-  vi.spyOn(db.routines, "update").mockRejectedValueOnce(new Error("Write failed"));
-  await expect(spawnDueRoutines()).rejects.toThrow("Write failed");
+  await db.routines.break();
+  await expect(spawnDueRoutines()).rejects.toThrow("Storage failed");
+  await db.routines.mend();
   expect(await db.steps.count()).toBe(0);
   expect((await db.routines.get("r"))!.nextOccurrence).toBe(1);
   await spawnDueRoutines();

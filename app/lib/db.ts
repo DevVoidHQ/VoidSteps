@@ -22,6 +22,8 @@ export interface LocalStep {
   totalTimeSpentMs?: number;
   archived?: boolean;
   archivedAt?: number;
+  /** The agent that added it. Absent when the person or a routine did. */
+  createdBy?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -101,6 +103,8 @@ export interface LocalUserSettings {
   routineSpawnMinutes?: number;
   // Last observed device UTC offset. Scheduling uses the current device offset.
   utcOffsetMinutes?: number;
+  /** A due date moved past today also takes the step off Today. Absent means yes. */
+  postponeDeprioritizes?: boolean;
   updatedAt: number;
 }
 
@@ -116,6 +120,8 @@ export interface LocalTimeEntry {
   end: number; // never null - the row exists only after stop
   durationMs: number; // max(0, end - start), client-computed (skew-proof)
   source: "timer" | "manual";
+  /** The agent that stopped the timer. Absent when the person did. */
+  stoppedBy?: string;
   createdAt: number;
   updatedAt: number;
 }
@@ -133,11 +139,10 @@ export type ActivityEventType =
 export type ActivityField =
   "title" | "description" | "dueDate" | "startDate" | "pathId" | "prioritizedToday";
 
-// Append-only audit log of user interactions with a step (date changed,
-// priority toggled, completed, ...). Written ONLY from user-intent mutations in
-// local-mutations.ts - never from sync/merge/restore paths, or every pull would
-// re-log remote changes as fresh events on every device. "created" is not
-// stored: the activity view synthesizes it from step.createdAt.
+// Append-only log of what was done to a step (date changed, priority toggled,
+// completed, ...). The core writes it, and only for changes someone made, never
+// for restored rows. "created" is not stored: the activity view synthesizes it
+// from step.createdAt.
 export interface LocalActivityEvent {
   _id: string;
   stepId: string;
@@ -145,6 +150,8 @@ export interface LocalActivityEvent {
   field?: ActivityField; // only for field_changed
   oldValue?: string | number | boolean | null;
   newValue?: string | number | boolean | null;
+  /** The agent that did it. Absent when the person did. */
+  actor?: string;
   at: number;
   createdAt: number;
   updatedAt: number;
@@ -159,7 +166,7 @@ export interface ErrorLogEntry {
   timestamp: number;
 }
 
-/** One row's before and after images within an undoable action (see undo.ts). */
+/** One row's before and after images, in the undo history builds before the core kept. */
 export interface UndoChange {
   table: string;
   key: string;
@@ -208,6 +215,14 @@ export interface LocalUserFont {
   updatedAt: number;
 }
 
+/**
+ * The browser-side store. It holds what belongs to this device only: wallpapers,
+ * audio, the imported font and the error log.
+ *
+ * Everything else moved to the core (core/, SQLite). The old tables stay declared
+ * so first-launch.ts can read them for that one move. Nothing writes to them,
+ * except that erasing data also erases it here.
+ */
 export class VoidStepsDB extends Dexie {
   steps!: EntityTable<LocalStep, "_id">;
   paths!: EntityTable<LocalPath, "_id">;

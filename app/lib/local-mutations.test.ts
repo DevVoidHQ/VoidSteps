@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
-import { db } from "./db";
+import { db } from "@/test/core";
 import type { LocalStep, LocalPath } from "./db";
 import {
   useCreateStep,
@@ -16,10 +16,10 @@ import {
   useMergeIntoStep,
   MAX_DESCRIPTION_LENGTH,
 } from "./local-mutations";
-import { setPostponeDeprioritizes } from "./preferences";
+import { setPostponeDeprioritizes } from "./mutations";
 
 // Every table cleared between tests: `db` is a module-level singleton over
-// the fake-indexeddb instance from app/test/setup.ts, so state would
+// the test file's database (app/test/core.ts), so state would
 // otherwise leak across tests in this file (and across files sharing a run).
 afterEach(async () => {
   await Promise.all(db.tables.map((t) => t.clear()));
@@ -343,7 +343,7 @@ describe("deleting a path migrates its steps rather than deleting them", () => {
 
 describe("moving the due date past today drops the step from Today", () => {
   // Fixed noon so "today" and "tomorrow" never straddle a boundary mid-test.
-  // Only Date is faked: fake-indexeddb schedules on real timers.
+  // Only Date is faked: the core answers on real timers.
   const NOON = new Date(2026, 9, 12, 12, 0, 0);
   const endOf = (y: number, m: number, d: number) => new Date(y, m, d, 23, 59, 59, 999).getTime();
   const today = endOf(2026, 9, 12);

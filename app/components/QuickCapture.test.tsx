@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { DataProvider } from "@/contexts/DataContext";
-import { db } from "@/lib/db";
+import { db } from "@/test/core";
 vi.mock("@/contexts/ToastContext", () => ({
   useToast: () => ({ success: vi.fn(), error: vi.fn() }),
 }));

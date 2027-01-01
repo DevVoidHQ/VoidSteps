@@ -50,7 +50,7 @@ describe("notes export", () => {
 
 describe("exportNotesZip", () => {
   it("converts real BlockNote documents to Markdown", async () => {
-    const { db } = await import("./db");
+    const { db } = await import("@/test/core");
     const { exportNotesZip } = await import("./notes-export");
     await db.notebooks.add(nb("n1", "Work"));
     await db.notes.add(

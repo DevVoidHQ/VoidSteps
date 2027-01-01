@@ -55,7 +55,7 @@ jobs:
           name: browser-traces
           path: test-results/
 
-  # Nothing else in CI ever invokes cargo, so without this job the Tauri shell
+  # Nothing else in CI builds the desktop shell, so without this job it
   # is compiled for the first time on a release tag: the one build nobody
   # wants to discover is broken the moment it has to ship.
   #
@@ -76,10 +76,17 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: desktop
+          workspaces: |
+            desktop
+            core
 
       - name: Clippy
-        run: cargo clippy --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
+        run: |
+          cargo clippy --manifest-path core/Cargo.toml --all-targets -- -D warnings
+          cargo clippy --manifest-path desktop/Cargo.toml --all-targets -- -D warnings
+
+      - name: Core tests
+        run: cargo test --manifest-path core/Cargo.toml
 
       - name: Cargo check
         run: cargo check --manifest-path desktop/Cargo.toml

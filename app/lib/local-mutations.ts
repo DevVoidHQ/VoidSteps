@@ -1,137 +1,88 @@
-// Stable React adapters for the domain mutation services.
-import {
-  archivePath,
-  createPath,
-  deletePathWithMigration,
-  unarchivePath,
-  updatePath,
-} from "./mutations/paths";
-import { undoable } from "./undo";
-import { createReminder, deleteReminder, updateReminder } from "./mutations/reminders";
-import { createRoutine, deleteRoutine, updateRoutine } from "./mutations/routines";
-import { updateDaySettings } from "./mutations/settings";
-import {
-  createStep,
-  deleteStep,
-  mergeIntoStep,
-  reorderSteps,
-  toggleStepCompletion,
-  toggleStepFailed,
-  updateStep,
-} from "./mutations/steps";
-import { addTimeEntry, deleteTimeEntry, updateTimeEntry } from "./mutations/time-entries";
-import { discardTimer, startTimer, stopTimer, stopTimerAt } from "./mutations/timers";
+// React adapters for the calls in mutations.ts. Each call is one undo entry.
+import * as m from "./mutations";
+
 export {
   MAX_DESCRIPTION_LENGTH,
   MAX_DUE_OFFSET_DAYS,
   MAX_TITLE_LENGTH,
   TIMER_STARTED_EVENT,
-} from "./mutations/helpers";
-// Every user action is one undoable step (undo.ts).
-const u = {
-  createStep: undoable("Create step", createStep),
-  updateStep: undoable("Edit step", updateStep),
-  mergeIntoStep: undoable("Merge duplicate step", mergeIntoStep),
-  deleteStep: undoable("Delete step", deleteStep),
-  toggleStepCompletion: undoable("Complete step", toggleStepCompletion),
-  toggleStepFailed: undoable("Mark step failed", toggleStepFailed),
-  reorderSteps: undoable("Reorder steps", reorderSteps),
-  startTimer: undoable("Start timer", startTimer),
-  stopTimer: undoable("Stop timer", stopTimer),
-  stopTimerAt: undoable("Stop timer", stopTimerAt),
-  discardTimer: undoable("Discard timer", discardTimer),
-  addTimeEntry: undoable("Add time block", addTimeEntry),
-  updateTimeEntry: undoable("Edit time block", updateTimeEntry),
-  deleteTimeEntry: undoable("Delete time block", deleteTimeEntry),
-  createPath: undoable("Create path", createPath),
-  updatePath: undoable("Edit path", updatePath),
-  archivePath: undoable("Archive path", archivePath),
-  unarchivePath: undoable("Unarchive path", unarchivePath),
-  deletePathWithMigration: undoable("Delete path", deletePathWithMigration),
-  createRoutine: undoable("Create routine", createRoutine),
-  updateRoutine: undoable("Edit routine", updateRoutine),
-  deleteRoutine: undoable("Delete routine", deleteRoutine),
-  createReminder: undoable("Create reminder", createReminder),
-  updateReminder: undoable("Edit reminder", updateReminder),
-  deleteReminder: undoable("Delete reminder", deleteReminder),
-  updateDaySettings: undoable("Change day settings", updateDaySettings),
-};
+} from "./mutations";
 
 export function useCreateStep() {
-  return u.createStep;
+  return m.createStep;
 }
 export function useUpdateStep() {
-  return u.updateStep;
+  return m.updateStep;
 }
 export function useMergeIntoStep() {
-  return u.mergeIntoStep;
+  return m.mergeIntoStep;
 }
 export function useDeleteStep() {
-  return u.deleteStep;
+  return m.deleteStep;
 }
 export function useToggleStepCompletion() {
-  return u.toggleStepCompletion;
+  return m.toggleStepCompletion;
 }
 export function useToggleStepFailed() {
-  return u.toggleStepFailed;
+  return m.toggleStepFailed;
 }
 export function useReorderSteps() {
-  return u.reorderSteps;
+  return m.reorderSteps;
 }
 export function useStartTimer() {
-  return u.startTimer;
+  return m.startTimer;
 }
 export function useStopTimer() {
-  return u.stopTimer;
+  return m.stopTimer;
 }
 export function useStopTimerAt() {
-  return u.stopTimerAt;
+  return m.stopTimerAt;
 }
 export function useDiscardTimer() {
-  return u.discardTimer;
+  return m.discardTimer;
 }
 export function useAddTimeEntry() {
-  return u.addTimeEntry;
+  return m.addTimeEntry;
 }
 export function useUpdateTimeEntry() {
-  return u.updateTimeEntry;
+  return m.updateTimeEntry;
 }
 export function useDeleteTimeEntry() {
-  return u.deleteTimeEntry;
+  return m.deleteTimeEntry;
 }
 export function useCreatePath() {
-  return u.createPath;
+  return m.createPath;
 }
 export function useUpdatePath() {
-  return u.updatePath;
+  return m.updatePath;
 }
 export function useArchivePath() {
-  return u.archivePath;
+  return m.archivePath;
 }
 export function useUnarchivePath() {
-  return u.unarchivePath;
+  return m.unarchivePath;
 }
 export function useDeletePathWithMigration() {
-  return u.deletePathWithMigration;
+  return m.deletePathWithMigration;
 }
 export function useCreateRoutine() {
-  return u.createRoutine;
+  return m.createRoutine;
 }
 export function useUpdateRoutine() {
-  return u.updateRoutine;
+  return m.updateRoutine;
 }
 export function useDeleteRoutine() {
-  return u.deleteRoutine;
+  return m.deleteRoutine;
 }
 export function useCreateReminder() {
-  return u.createReminder;
+  return m.createReminder;
 }
 export function useUpdateReminder() {
-  return u.updateReminder;
+  return m.updateReminder;
 }
 export function useDeleteReminder() {
-  return u.deleteReminder;
+  return m.deleteReminder;
 }
 export function useUpdateDaySettings() {
-  return u.updateDaySettings;
+  return m.updateDaySettings;
 }

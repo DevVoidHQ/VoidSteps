@@ -342,6 +342,11 @@ export function ActivityTimeline({ step, paths, autoAdd = false }: ActivityTimel
                         {e.source === "manual" && (
                           <span className="type-overline text-muted-foreground">manual</span>
                         )}
+                        {e.stoppedBy && (
+                          <span className="type-meta text-muted-foreground">
+                            stopped by {e.stoppedBy}
+                          </span>
+                        )}
                         <span className="ml-auto font-mono type-body tabular-nums text-muted-foreground">
                           {formatDurationHM(e.durationMs)}
                         </span>
@@ -384,6 +389,7 @@ export function ActivityTimeline({ step, paths, autoAdd = false }: ActivityTimel
                         )}
                         <span className="type-body">
                           {item.viaRoutine ? "Created by routine" : "Created"}
+                          {step.createdBy && ` by ${step.createdBy}`}
                         </span>
                         <span className="ml-auto type-meta">{formatClock(item.at)}</span>
                       </div>
@@ -409,7 +415,10 @@ export function ActivityTimeline({ step, paths, autoAdd = false }: ActivityTimel
                       className="flex items-center gap-2.5 py-1.5 text-muted-foreground"
                     >
                       <span className="shrink-0">{icon}</span>
-                      <span className="type-body">{text}</span>
+                      <span className="type-body">
+                        {text}
+                        {item.event.actor && ` by ${item.event.actor}`}
+                      </span>
                       <span className="ml-auto type-meta">{formatClock(item.at)}</span>
                     </div>
                   );

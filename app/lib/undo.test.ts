@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { db } from "./db";
+import { db } from "@/test/core";
 import {
   useCreateStep,
   useDeleteStep,

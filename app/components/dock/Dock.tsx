@@ -4,7 +4,7 @@ import { Search, Plus, Undo2 } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { useToast } from "@/contexts/ToastContext";
 import { reportError } from "@/lib/error-store";
-import { undoable } from "@/lib/undo";
+import { asOneAction } from "@/lib/undo";
 import { useUndoActions } from "@/hooks/useUndoShortcuts";
 import {
   clearDockSelection,
@@ -136,7 +136,7 @@ export default function Dock() {
       try {
         const ids = getDockState().selected;
         // An option picked for several selected items is one undo entry.
-        if (verb && ids.length > 1) await undoable(verb, async () => o.run())();
+        if (verb && ids.length > 1) await asOneAction(verb, async () => o.run());
         else await o.run();
         if (verb) showFlash(`${verb}: ${o.label}`);
       } catch (error) {
@@ -174,7 +174,7 @@ export default function Dock() {
       if (!a.run) return;
       try {
         // Several items: one undo entry for the whole batch.
-        if (ids.length > 1) await undoable(a.label, async () => a.run!(ids))();
+        if (ids.length > 1) await asOneAction(a.label, async () => a.run!(ids));
         else await a.run(ids);
         // An empty "done" means the action speaks for itself (it opened a dialog).
         const note = a.done ? a.done(ids) : a.label;

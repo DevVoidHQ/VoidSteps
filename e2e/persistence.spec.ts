@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { rows } from "./core";
 
 function snapshot(stepCount = 1) {
   const now = Date.now();
@@ -61,29 +62,6 @@ async function restore(page: Page, data: unknown) {
   });
   await page.getByRole("button", { name: "Replace my data" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-}
-
-async function rows(page: Page, table: string): Promise<Record<string, unknown>[]> {
-  return page.evaluate(
-    (name) =>
-      new Promise((resolve, reject) => {
-        const open = indexedDB.open("voidsteps");
-        open.onerror = () => reject(open.error);
-        open.onsuccess = () => {
-          const db = open.result;
-          const request = db.transaction(name).objectStore(name).getAll();
-          request.onsuccess = () => {
-            db.close();
-            resolve(request.result);
-          };
-          request.onerror = () => {
-            db.close();
-            reject(request.error);
-          };
-        };
-      }),
-    table
-  );
 }
 
 test("exports, restores and erases retained history through Settings", async ({ page }) => {

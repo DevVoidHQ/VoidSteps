@@ -22,8 +22,8 @@ Paste this as a comment on this PR (once per person, ever). See [CLA.md](../CLA.
 
 **If it applies**
 
-- [ ] New Dexie migration adds a **new** version block; no old block was edited
-- [ ] Writes go through `lib/local-mutations.ts`, not straight to Dexie
+- [ ] A schema change adds a **new** version step; no old one was edited
+- [ ] Rules live in `core/`, and the UI changes data through `lib/mutations.ts`
 - [ ] No new network request of any kind
 - [ ] No hardcoded colours; composed from the theme variables
 - [ ] Any new bundled asset is in `CREDITS.md` with its source and licence

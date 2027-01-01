@@ -1,5 +1,6 @@
 import { useMemo } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
+import { useRows } from "@/lib/core";
+import type { LocalUserSettings } from "@/lib/db";
 import type { Step, Routine, Reminder } from "@/types";
 import {
   getStartOfDay,
@@ -7,7 +8,7 @@ import {
   projectReminderOccurrences,
 } from "@/lib/calendar-utils";
 import { isOverdue } from "@/lib/date-utils";
-import { getDaySettings, toDayBoundaryOpts } from "@/lib/day-settings";
+import { toDayBoundaryOpts } from "@/lib/day-settings";
 
 export type CalendarEventType = "due" | "start" | "completed" | "failed" | "routine" | "reminder";
 
@@ -49,10 +50,10 @@ export function useCalendarEvents(
   // idea of which day an occurrence lands on matches the spawner's. undefined
   // while the settings row hasn't loaded yet, which falls back to the old
   // midnight-turnover/no-spawn-offset behavior.
-  const daySettings = useLiveQuery(() => getDaySettings(), []);
+  const settings = useRows<LocalUserSettings>("userSettings");
   const dayOpts = useMemo(
-    () => (daySettings ? toDayBoundaryOpts(daySettings) : undefined),
-    [daySettings]
+    () => (settings ? toDayBoundaryOpts(settings[0]) : undefined),
+    [settings]
   );
 
   return useMemo(() => {

@@ -2,9 +2,8 @@
  * Demo-data seeder for screenshots / marketing.
  *
  * Wipes existing content, then writes a realistic, good-looking dataset into
- * local Dexie. Only mounted in dev builds.
+ * the local database. Only mounted in dev builds.
  */
-import { db } from "./db";
 import type {
   LocalStep,
   LocalPath,
@@ -14,6 +13,7 @@ import type {
   LocalReminder,
 } from "./db";
 import { calculateNextOccurrence } from "./calculate-next-occurrence";
+import { buildSnapshot, restoreSnapshot } from "./snapshot";
 
 const DAY = 24 * 60 * 60 * 1000;
 const MIN = 60 * 1000;
@@ -22,13 +22,15 @@ function lid(): string {
   return `local_${crypto.randomUUID()}`;
 }
 
-/** Wipe all content so seeding starts from a clean slate. */
-async function clearAllContent(): Promise<void> {
-  const tables = [db.steps, db.paths, db.routines, db.reminders, db.notebooks, db.notes];
-  for (const table of tables) {
-    await table.clear();
-  }
-}
+const nothing = () => ({
+  steps: [] as LocalStep[],
+  paths: [] as LocalPath[],
+  routines: [] as LocalRoutine[],
+  reminders: [] as LocalReminder[],
+  notebooks: [] as LocalNotebook[],
+  notes: [] as LocalNote[],
+});
+let made = nothing();
 
 /** Timestamp `n` days ago at a given hour. */
 function daysAgo(n: number, hour = 10): number {
@@ -59,7 +61,7 @@ async function addPath(p: {
     createdAt: now,
     updatedAt: now,
   };
-  await db.paths.add(path);
+  made.paths.push(path);
   return id;
 }
 
@@ -84,7 +86,7 @@ async function addReminder(r: {
     createdAt: now,
     updatedAt: now,
   };
-  await db.reminders.add(reminder);
+  made.reminders.push(reminder);
   return id;
 }
 
@@ -131,7 +133,7 @@ async function addStep(s: {
     createdAt: now,
     updatedAt: now,
   };
-  await db.steps.add(step);
+  made.steps.push(step);
   return id;
 }
 
@@ -169,7 +171,7 @@ async function addRoutine(r: {
     createdAt: now,
     updatedAt: now,
   };
-  await db.routines.add(routine);
+  made.routines.push(routine);
   return id;
 }
 
@@ -184,7 +186,7 @@ async function addNotebook(title: string, description?: string): Promise<string>
     createdAt: now,
     updatedAt: now,
   };
-  await db.notebooks.add(nb);
+  made.notebooks.push(nb);
   return id;
 }
 
@@ -200,7 +202,7 @@ async function addNote(n: { notebookId: string; title: string; body: string }): 
     createdAt: now,
     updatedAt: now,
   };
-  await db.notes.add(note);
+  made.notes.push(note);
   return id;
 }
 
@@ -222,7 +224,7 @@ export interface SeedResult {
  */
 export async function seedDemoData(): Promise<SeedResult> {
   // Start from a clean slate so screenshots are consistent.
-  await clearAllContent();
+  made = nothing();
 
   const todayHour = (h: number) => {
     const d = new Date();
@@ -470,6 +472,9 @@ export async function seedDemoData(): Promise<SeedResult> {
     body: "## Pricing\n\n**Free** is a complete offline tracker with daily sync.\n\n**Pro** adds real-time sync, notes, and analytics.\n\nIndia: ₹499/mo. Global: $10/mo.\n",
   });
   const noteCount = 6;
+
+  const current = await buildSnapshot();
+  await restoreSnapshot({ ...current, data: { ...current.data, ...made } });
 
   return {
     paths: pathCount,
