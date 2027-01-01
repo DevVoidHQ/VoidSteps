@@ -33,6 +33,7 @@ const UNDOABLE: &[(&str, &str, Rule)] = &[
     ("deleteStep", "Delete step", rules::delete_step),
     ("toggleStepCompletion", "Complete step", rules::toggle_done),
     ("toggleStepFailed", "Mark step failed", rules::toggle_failed),
+    ("setStepStatus", "Change status", rules::set_status),
     ("reorderSteps", "Reorder steps", rules::reorder_steps),
     ("startTimer", "Start timer", rules::start_timer),
     ("stopTimer", "Stop timer", rules::stop_timer),
@@ -133,14 +134,7 @@ impl Store {
         }
         if name == "wipe" {
             let reply = changed(self.write(caller, None, |tx| rules::wipe(tx, args))?)?;
-            let tables: Vec<&str> = reply
-                .value
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str)
-                .collect();
-            move_in::erase_from_backups(self.path(), &tables)?;
+            move_in::erase_from_backups(self.path(), &reply.value)?;
             return Ok(reply);
         }
         if name == "runMaintenance" {

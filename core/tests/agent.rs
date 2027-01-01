@@ -431,3 +431,46 @@ fn the_app_and_agents_can_write_at_the_same_time() {
     threads.into_iter().for_each(|t| t.join().unwrap());
     assert_eq!(db.rows("steps").len(), 60);
 }
+
+#[test]
+fn agents_working_on_one_step_keep_each_others_work() {
+    let mut db = with_access("write");
+    let path = db.path();
+    let id = db.step("Shared");
+    let each = |work: fn(&mut Agent, &str, usize)| {
+        let threads: Vec<_> = (0..2)
+            .map(|n| {
+                let (path, id) = (path.clone(), id.clone());
+                std::thread::spawn(move || {
+                    let mut agent = Agent::connect(&path);
+                    (0..40).for_each(|i| work(&mut agent, &id, n * 100 + i));
+                })
+            })
+            .collect();
+        threads.into_iter().for_each(|t| t.join().unwrap());
+    };
+    each(|agent, id, n| {
+        let note = format!("note {n}");
+        agent.tool("edit_step", json!({ "id": id, "add_to_description": note }));
+    });
+    let description = db.row("steps", &id).unwrap()["description"].clone();
+    assert_eq!(description.as_str().unwrap().split("\n\n").count(), 80);
+
+    each(|agent, id, _| {
+        let done = agent.tool("set_step_status", json!({ "id": id, "status": "done" }));
+        assert_eq!(done["status"], "done");
+    });
+    assert_eq!(db.row("steps", &id).unwrap()["completed"], true);
+}
+
+#[test]
+fn a_timer_it_stopped_says_so() {
+    let mut db = with_access("write");
+    let id = db.step("A");
+    db.call("startTimer", json!({ "id": id }));
+    let mut agent = Agent::connect(&db.path());
+    agent.tool("stop_timer", json!({ "id": id }));
+    let sessions = agent.tool("get_step", json!({ "id": id }))["sessions"].clone();
+    assert_eq!(sessions[0]["stopped_by"], "Claude Code");
+    assert_eq!(db.rows("timeEntries")[0]["stoppedBy"], "Claude Code");
+}

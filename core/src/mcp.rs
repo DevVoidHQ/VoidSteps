@@ -569,11 +569,14 @@ impl Agent {
             let sessions: Vec<Value> = entries
                 .iter()
                 .map(|e| {
-                    json!({
+                    let mut line = object(json!({
                         "start": int(e, "start").and_then(moment),
                         "end": int(e, "end").and_then(moment),
                         "minutes": minutes(int(e, "durationMs").unwrap_or(0)),
-                    })
+                        "stopped_by": e.get("stoppedBy"),
+                    }));
+                    line.retain(|_, v| !v.is_null());
+                    Value::Object(line)
                 })
                 .collect();
             Ok(json!({
@@ -734,7 +737,7 @@ impl Agent {
         Parameters(q): Parameters<EditStep>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        self.change_step(&context, &q.id, |store, caller, step| {
+        self.change_step(&context, &q.id, |store, caller, _| {
             let paths = Paths::load(store, caller)?;
             let mut args = object(json!({ "id": q.id }));
             let mut set = |key: &str, value: Value| {
@@ -760,12 +763,7 @@ impl Agent {
                 set("description", description.as_str().into());
             }
             if let Some(more) = &q.add_to_description {
-                let current = q.description.as_deref().or(text(step, "description"));
-                let joined = match current {
-                    Some(d) if !d.is_empty() => format!("{d}\n\n{more}"),
-                    _ => more.clone(),
-                };
-                set("description", joined.into());
+                set("addToDescription", more.as_str().into());
             }
             if let Some(path) = &q.path {
                 set("pathId", paths.find(path)?.into());
@@ -797,13 +795,14 @@ impl Agent {
         Parameters(q): Parameters<SetStatus>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        self.change_step(&context, &q.id, |store, caller, step| {
-            let call = match (status(step), q.status) {
-                (now, want) if now == want => return Ok(()),
-                (_, Status::Done) | (Status::Done, Status::Open) => "toggleStepCompletion",
-                _ => "toggleStepFailed",
+        self.change_step(&context, &q.id, |store, caller, _| {
+            let (status, label) = match q.status {
+                Status::Open => ("open", "Reopen step"),
+                Status::Done => ("done", "Complete step"),
+                Status::Failed => ("failed", "Mark step failed"),
             };
-            store.call(call, &object(json!({ "id": q.id })), caller)?;
+            let args = json!({ "id": q.id, "status": status, "$label": label });
+            store.call("setStepStatus", &object(args), caller)?;
             Ok(())
         })
     }

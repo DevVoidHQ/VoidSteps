@@ -233,14 +233,62 @@ fn a_backup_restores_exactly_and_a_bad_one_changes_nothing() {
 
 #[test]
 fn erasing_also_erases_from_the_copy_made_before_the_move() {
+    let mut old = old_data();
+    let mut unfiled = old["data"]["steps"][0].clone();
+    unfiled["_id"] = json!("loose");
+    unfiled.as_object_mut().unwrap().remove("pathId");
+    old["data"]["steps"].as_array_mut().unwrap().push(unfiled);
+    let ids = |v: &Value| -> Vec<String> {
+        v.as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["_id"].as_str().unwrap().into())
+            .collect()
+    };
+    let copy =
+        |db: &Db| -> Value { serde_json::from_slice(&fs::read(&backups(db)[0]).unwrap()).unwrap() };
+
     let mut db = Db::new();
-    db.call("moveIn", json!({ "snapshot": old_data() }));
-    let read = |db: &Db| fs::read_to_string(&backups(db)[0]).unwrap();
+    db.call("moveIn", json!({ "snapshot": old }));
+    // Paths with their steps: only those steps go.
+    db.call("wipe", json!({ "names": ["paths"], "cascade": true }));
+    assert_eq!(ids(&copy(&db)["data"]["steps"]), ["s2", "loose"]);
+    assert_eq!(copy(&db)["data"]["paths"], json!([]));
+    assert_eq!(copy(&db)["data"]["timeEntries"], json!([]));
+    assert_eq!(copy(&db)["data"]["notes"].as_array().unwrap().len(), 1);
+
     db.call("wipe", json!({ "names": ["steps"] }));
-    let copy: Value = serde_json::from_str(&read(&db)).unwrap();
-    for table in ["steps", "timeEntries", "activityEvents"] {
-        assert_eq!(copy["data"][table], json!([]), "{table}");
-    }
-    assert_eq!(copy["data"]["paths"].as_array().unwrap().len(), 1);
-    assert_eq!(db.rows("paths").len(), 1);
+    assert_eq!(copy(&db)["data"]["steps"], json!([]));
+    let all = json!([
+        "steps",
+        "paths",
+        "routines",
+        "reminders",
+        "notebooks",
+        "notes"
+    ]);
+    db.call("wipe", json!({ "names": all }));
+    assert_eq!(
+        copy(&db)["data"]["userSettings"].as_array().unwrap().len(),
+        1
+    );
+}
+
+#[test]
+fn restoring_an_older_backup_keeps_the_postpone_setting() {
+    let mut db = Db::new();
+    db.call(
+        "moveIn",
+        json!({
+            "snapshot": old_data(), "preferences": { "postponeDeprioritizes": false },
+        }),
+    );
+    db.call("restoreSnapshot", json!({ "snapshot": old_data() }));
+    assert_eq!(db.rows("userSettings")[0]["postponeDeprioritizes"], false);
+    assert_eq!(db.rows("userSettings")[0]["dayTurnoverMinutes"], 180);
+    // A backup that does carry it decides.
+    let mut with = old_data();
+    with["data"]["userSettings"][0]["postponeDeprioritizes"] = json!(true);
+    db.call("restoreSnapshot", json!({ "snapshot": with }));
+    assert_eq!(db.rows("userSettings")[0]["postponeDeprioritizes"], true);
 }

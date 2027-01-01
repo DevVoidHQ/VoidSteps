@@ -1,7 +1,7 @@
 //! Backups: the whole database as one JSON document, in and out.
 
 use crate::error::rule;
-use crate::rules::text;
+use crate::rules::{self, text, POSTPONE};
 use crate::schema::{Table, TABLES};
 use crate::store::{query, Tx};
 use crate::{Result, Row};
@@ -78,6 +78,8 @@ fn check_rows(t: &Table, rows: &[Value]) -> Result<Vec<Row>> {
                 t.name
             ));
         }
+        // Null means unset here, as it does everywhere else.
+        let row = &t.normalize(row.clone());
         if let Some(field) = t.problem(row, true) {
             return rule(format!(
                 "That snapshot has an invalid \"{field}\" in \"{}\".",
@@ -120,6 +122,7 @@ pub fn restore(tx: &mut Tx, snapshot: &Value) -> Result<Value> {
     let mut data = check(snapshot)?;
     // Undo describes the data being replaced.
     crate::undo::forget_all(tx)?;
+    let postpone = rules::settings(tx)?.and_then(|s| rules::flag(&s, POSTPONE));
     let mut counts = Map::new();
     for t in TABLES {
         let rows = data.remove(t.name).unwrap_or_default();
@@ -133,6 +136,14 @@ pub fn restore(tx: &mut Tx, snapshot: &Value) -> Result<Value> {
         for row in rows {
             tx.put(t.name, row)?;
         }
+    }
+    // Backups made before this setting was stored here do not carry it, and a
+    // file that does not mention it must not change it.
+    let silent = !rules::settings(tx)?.is_some_and(|s| s.contains_key(POSTPONE));
+    if let (Some(on), true) = (postpone, silent) {
+        let mut fields = Row::new();
+        fields.insert(POSTPONE.into(), on.into());
+        rules::save_settings(tx, fields)?;
     }
     Ok(Value::Object(counts))
 }

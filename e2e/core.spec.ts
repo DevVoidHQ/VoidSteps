@@ -80,6 +80,18 @@ test("an agent's change appears in the open app, named and undoable", async ({ p
   const [event] = await rows(page, "activityEvents");
   expect(event.actor).toBe("Claude Code");
 
+  await page.getByText("Book the dentist for May").click();
+  const actions = page.getByRole("toolbar", { name: "Step actions" });
+  await actions.getByRole("button", { name: "Time & activity" }).click();
+  await expect(
+    page
+      .getByRole("dialog")
+      .getByText(/by Claude Code/)
+      .first()
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
   await page.keyboard.press("ControlOrMeta+z");
   await expect(page.getByText("Undone: Claude Code: Edit step")).toBeVisible();
   await expect(page.getByText("Book the dentist for May")).toHaveCount(0);

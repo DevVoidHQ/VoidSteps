@@ -11,6 +11,7 @@
  *    are removed and any step keeps its now-dangling pathId, which the UI
  *    tolerates (renders as unfiled).
  */
+import type { Table } from "dexie";
 import { call } from "./core";
 import { db } from "./db";
 
@@ -56,7 +57,16 @@ export async function wipeData(
   names: WipeEntity[],
   opts: { cascade?: boolean } = {}
 ): Promise<void> {
-  const emptied = await call<string[]>("wipe", { names, cascade: !!opts.cascade });
-  const tables = [...emptied, "undoLog"].map((name) => db.table(name));
-  await db.transaction("rw", tables, () => Promise.all(tables.map((table) => table.clear())));
+  const erased = await call<{ tables: string[]; steps: string[] }>("wipe", {
+    names,
+    cascade: !!opts.cascade,
+  });
+  const gone = new Set(erased.steps);
+  await db.transaction("rw", db.tables, async () => {
+    for (const name of [...erased.tables, "undoLog"]) await db.table(name).clear();
+    await db.steps.bulkDelete(erased.steps);
+    for (const table of [db.timeEntries, db.activityEvents]) {
+      await (table as Table<{ stepId: string }>).filter((row) => gone.has(row.stepId)).delete();
+    }
+  });
 }

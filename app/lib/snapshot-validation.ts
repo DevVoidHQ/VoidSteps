@@ -39,6 +39,7 @@ const rules: Record<SnapshotTable, { required: Fields; optional: Fields }> = {
       dueDate: number,
       startDate: number,
       someday: boolean,
+      createdBy: string,
       timerStartedAt: number,
       totalTimeSpentMs: (v) => number(v) && (v as number) >= 0,
     },
@@ -74,6 +75,7 @@ const rules: Record<SnapshotTable, { required: Fields; optional: Fields }> = {
       dayTurnoverMinutes: range(0, 1439),
       routineSpawnMinutes: range(0, 1439),
       utcOffsetMinutes: range(-840, 840),
+      postponeDeprioritizes: boolean,
     },
   },
   timeEntries: {
@@ -86,7 +88,7 @@ const rules: Record<SnapshotTable, { required: Fields; optional: Fields }> = {
       durationMs: (v) => number(v) && (v as number) >= 0,
       source: oneOf("timer", "manual"),
     },
-    optional: {},
+    optional: { stoppedBy: string },
   },
   activityEvents: {
     required: {
@@ -108,6 +110,7 @@ const rules: Record<SnapshotTable, { required: Fields; optional: Fields }> = {
       field: oneOf("title", "description", "dueDate", "startDate", "pathId", "prioritizedToday"),
       oldValue: (v) => v === null || string(v) || boolean(v) || number(v),
       newValue: (v) => v === null || string(v) || boolean(v) || number(v),
+      actor: string,
     },
   },
 };
@@ -128,7 +131,8 @@ export function validateSnapshotRows(table: SnapshotTable, rows: unknown[]): voi
         throw new Error(`That snapshot has an invalid "${field}" in "${table}".`);
     }
     for (const [field, check] of Object.entries(optional)) {
-      if (row[field] !== undefined && !check(row[field])) {
+      // Null means unset, as it does in the core.
+      if (row[field] != null && !check(row[field])) {
         throw new Error(`That snapshot has an invalid "${field}" in "${table}".`);
       }
     }
@@ -143,8 +147,8 @@ export function validateSnapshotRows(table: SnapshotTable, rows: unknown[]): voi
   if (table === "paths") {
     const parents = new Map(
       rows.map((r) => {
-        const p = r as { _id: string; parentId?: string };
-        return [p._id, p.parentId];
+        const p = r as { _id: string; parentId?: string | null };
+        return [p._id, p.parentId ?? undefined];
       })
     );
     const checked = new Set<string>();

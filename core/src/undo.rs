@@ -18,15 +18,19 @@ pub enum Direction {
 }
 
 /// The history entry for a new change: a fresh one, or the latest when it
-/// belongs to the same group. Ends the redo branch and trims old entries.
+/// belongs to the same group. An entry with a newer one after it, an agent's
+/// say, is closed: adding to it would leave neither possible to undo. Ends the redo branch and trims old entries.
 pub fn begin(tx: &Tx, action: &Action) -> Result<i64> {
     drop_actions(tx, "undone = 1", [])?;
     if let Some(group) = &action.group {
         let open: Option<i64> = tx
             .sql
-            .query_row("SELECT id FROM actions WHERE group_id = ?1", [group], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT id FROM actions WHERE group_id = ?1
+                 AND id = (SELECT MAX(id) FROM actions)",
+                [group],
+                |r| r.get(0),
+            )
             .optional()?;
         if let Some(id) = open {
             return Ok(id);
@@ -92,14 +96,15 @@ pub fn step(tx: &mut Tx, direction: Direction) -> Result<Value> {
 
 /// Take back what a group has done so far, when a later part of it failed.
 pub fn cancel_group(tx: &mut Tx, group: &str) -> Result<Value> {
-    let Some((id, label)) = find(tx, "group_id = ?1", [group])? else {
-        return Ok(json!({ "status": "empty" }));
-    };
-    if !swap(tx, id, Direction::Undo)? {
-        return Ok(json!({ "status": "conflict", "label": label }));
+    let mut status = json!({ "status": "empty" });
+    while let Some((id, label)) = find(tx, "group_id = ?1 ORDER BY id DESC", [group])? {
+        if !swap(tx, id, Direction::Undo)? {
+            return Ok(json!({ "status": "conflict", "label": label }));
+        }
+        drop_actions(tx, "id = ?1", [id])?;
+        status = json!({ "status": "done", "label": label });
     }
-    drop_actions(tx, "id = ?1", [id])?;
-    Ok(json!({ "status": "done", "label": label }))
+    Ok(status)
 }
 
 fn find(tx: &Tx, which: &str, params: impl rusqlite::Params) -> Result<Option<(i64, String)>> {

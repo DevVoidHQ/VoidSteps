@@ -342,6 +342,11 @@ export function ActivityTimeline({ step, paths, autoAdd = false }: ActivityTimel
                         {e.source === "manual" && (
                           <span className="type-overline text-muted-foreground">manual</span>
                         )}
+                        {e.stoppedBy && (
+                          <span className="type-meta text-muted-foreground">
+                            stopped by {e.stoppedBy}
+                          </span>
+                        )}
                         <span className="ml-auto font-mono type-body tabular-nums text-muted-foreground">
                           {formatDurationHM(e.durationMs)}
                         </span>

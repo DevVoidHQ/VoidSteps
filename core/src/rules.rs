@@ -101,7 +101,10 @@ fn find(tx: &Tx, table: &str, id: &str, name: &str) -> Result<Row> {
 
 // --- Settings ---
 
-fn settings(tx: &Tx) -> Result<Option<Row>> {
+/// Whether a due date moved past today takes the star. Absent means yes.
+pub const POSTPONE: &str = "postponeDeprioritizes";
+
+pub fn settings(tx: &Tx) -> Result<Option<Row>> {
     Ok(tx.query("userSettings", "ORDER BY id LIMIT 1", [])?.pop())
 }
 
@@ -143,10 +146,10 @@ pub fn update_day_settings(tx: &mut Tx, args: &Row) -> Result<Value> {
 }
 
 pub fn set_preference(tx: &mut Tx, args: &Row) -> Result<Value> {
-    let Some(on) = flag(args, "postponeDeprioritizes") else {
+    let Some(on) = flag(args, POSTPONE) else {
         return rule("\"postponeDeprioritizes\" is missing.");
     };
-    save_settings(tx, row(json!({ "postponeDeprioritizes": on })))?;
+    save_settings(tx, row(json!({ POSTPONE: on })))?;
     Ok(Value::Null)
 }
 
@@ -253,6 +256,7 @@ fn add_entry(tx: &mut Tx, step: &Row, start: i64, end: i64, source: &str) -> Res
         "end": end,
         "durationMs": duration,
         "source": source,
+        "stoppedBy": tx.actor,
         "createdAt": tx.now,
         "updatedAt": tx.now,
     }));
@@ -427,6 +431,15 @@ pub fn update_step(tx: &mut Tx, args: &Row) -> Result<Value> {
             "startDate",
         ],
     );
+    // Joined here rather than by the caller, so two writers both keep their text.
+    if let Some(more) = text(args, "addToDescription") {
+        let current = match patch.get("description") {
+            Some(new) => new.as_str(),
+            None => text(&before, "description"),
+        };
+        patch.insert("description".into(), join(current, more).into());
+        check_text(&patch)?;
+    }
     for k in ["title", "prioritizedToday"] {
         if patch.get(k).is_some_and(Value::is_null) {
             patch.shift_remove(k);
@@ -448,7 +461,7 @@ pub fn update_step(tx: &mut Tx, args: &Row) -> Result<Value> {
     // The editor sends the date on every save, so only a new day counts.
     if let (Some(due), None) = (due, star) {
         let row = settings(tx)?.unwrap_or_default();
-        if flag(&row, "postponeDeprioritizes").unwrap_or(true) {
+        if flag(&row, POSTPONE).unwrap_or(true) {
             let day = day(tx)?;
             let moved = int(&before, "dueDate").is_none_or(|old| day.start(old) != day.start(due));
             if moved && day.is_after_today(due, tx.now) {
@@ -500,15 +513,20 @@ pub fn update_step(tx: &mut Tx, args: &Row) -> Result<Value> {
     Ok(Value::Null)
 }
 
+/// Text added to a description, as its own paragraph.
+fn join(current: Option<&str>, more: &str) -> String {
+    match current {
+        Some(d) if !d.is_empty() => format!("{d}\n\n{more}"),
+        _ => more.to_owned(),
+    }
+}
+
 /// Fold a would-be duplicate into an existing step. The existing step wins; the
 /// typed values only fill what it has none of.
 pub fn merge_into_step(tx: &mut Tx, args: &Row) -> Result<Value> {
     let step = find(tx, "steps", need(args, "id")?, "Step")?;
     let title = need(args, "title")?;
-    let description = match text(&step, "description") {
-        Some(d) if !d.is_empty() => format!("{d}\n\n{title}"),
-        _ => title.to_owned(),
-    };
+    let description = join(text(&step, "description"), title);
     let mut patch = row(json!({ "id": id(&step), "description": description }));
     if text(args, "pathId").is_some_and(|p| !p.is_empty()) && !step.contains_key("pathId") {
         take(args, &mut patch, &["pathId"]);
@@ -554,6 +572,21 @@ pub fn toggle_failed(tx: &mut Tx, args: &Row) -> Result<Value> {
         "completedAt": null,
     }));
     finish(tx, &step, patch, failed)
+}
+
+/// Make a step open, done or failed, whatever it is now. A caller that toggled
+/// instead could undo what someone else did a moment before.
+pub fn set_status(tx: &mut Tx, args: &Row) -> Result<Value> {
+    let step = find(tx, "steps", need(args, "id")?, "Step")?;
+    let (done, failed) = (is_on(&step, "completed"), is_on(&step, "failed"));
+    match need(args, "status")? {
+        "done" if !done => toggle_done(tx, args),
+        "failed" if done || !failed => toggle_failed(tx, args),
+        "open" if done => toggle_done(tx, args),
+        "open" if failed => toggle_failed(tx, args),
+        "done" | "failed" | "open" => Ok(Value::Null),
+        other => rule(format!("\"{other}\" is not a status.")),
+    }
 }
 
 fn finish(tx: &mut Tx, step: &Row, mut patch: Row, stop: bool) -> Result<Value> {
@@ -820,6 +853,8 @@ pub fn update_reminder(tx: &mut Tx, args: &Row) -> Result<Value> {
 
 // --- Erasing ---
 
+/// Tables whose rows belong to a step.
+pub const STEP_CHILDREN: [&str; 2] = ["timeEntries", "activityEvents"];
 const ERASABLE: &[&str] = &[
     "steps",
     "paths",
@@ -831,7 +866,7 @@ const ERASABLE: &[&str] = &[
 
 /// Erase whole kinds of data. Notebooks take their notes, steps take their time
 /// and history, and paths take their steps only when `cascade` is set. Returns
-/// the tables to empty in older copies.
+/// what to erase from older copies too: whole `tables`, and single `steps`.
 pub fn wipe(tx: &mut Tx, args: &Row) -> Result<Value> {
     let mut names: Vec<&str> = args
         .get("names")
@@ -846,26 +881,23 @@ pub fn wipe(tx: &mut Tx, args: &Row) -> Result<Value> {
     if names.contains(&"notebooks") {
         names.push("notes");
     }
-    // Erasing all steps also erases what deleted steps left behind.
+    let mut steps = vec![];
     if names.contains(&"steps") {
-        names.extend(["timeEntries", "activityEvents"]);
+        // Also erases what steps deleted earlier left behind.
+        names.extend(STEP_CHILDREN);
     } else if names.contains(&"paths") && is_on(args, "cascade") {
         for step in tx.query("steps", "WHERE \"pathId\" IS NOT NULL", [])? {
             tx.delete("steps", id(&step))?;
-            for table in ["timeEntries", "activityEvents"] {
+            for table in STEP_CHILDREN {
                 for child in tx.query(table, "WHERE \"stepId\" = ?1", [id(&step)])? {
                     tx.delete(table, id(&child))?;
                 }
             }
+            steps.push(id(&step).to_owned());
         }
-        for name in &names {
-            tx.clear(name)?;
-        }
-        names.extend(["steps", "timeEntries", "activityEvents"]);
-        return Ok(json!(names));
     }
     for name in &names {
         tx.clear(name)?;
     }
-    Ok(json!(names))
+    Ok(json!({ "tables": names, "steps": steps }))
 }

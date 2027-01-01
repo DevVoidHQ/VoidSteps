@@ -97,7 +97,7 @@ export const createPath = (args: { title: string; description?: string; parentId
   call<LocalPath>("createPath", args);
 export const updatePath = (
   args: Id & { title?: string; description?: string; parentId?: string | null }
-) => call("updatePath", args);
+) => call("updatePath", clearing(args, ["description"]));
 /** Takes everything under the path along, as one unit. */
 export const archivePath = (args: Id) => call("archivePath", args);
 export const unarchivePath = (args: Id) => call("unarchivePath", args);

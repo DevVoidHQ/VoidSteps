@@ -31,6 +31,10 @@ pub fn default_database() -> Option<PathBuf> {
     };
     let folder = data.join(APP_ID);
     // A development build must never touch the data of the installed app.
-    let folder = if cfg!(debug_assertions) { folder.join("dev") } else { folder };
+    let folder = if cfg!(debug_assertions) {
+        folder.join("dev")
+    } else {
+        folder
+    };
     Some(folder.join("voidsteps.db"))
 }

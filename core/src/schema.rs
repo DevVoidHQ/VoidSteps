@@ -208,6 +208,7 @@ pub const TABLES: &[Table] = &[
             req("end", Num),
             req("durationMs", Count),
             req("source", OneOf(&["timer", "manual"])),
+            opt("stoppedBy", Text),
             req("createdAt", Num),
             req("updatedAt", Num),
         ],

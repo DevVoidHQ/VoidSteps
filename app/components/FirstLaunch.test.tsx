@@ -2,10 +2,13 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync, unlinkSync, writeFileSy
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { db as core, switchFile } from "@/test/core";
 import { db as old } from "@/lib/db";
 import FirstLaunch from "./FirstLaunch";
+
+const newVersion = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/plugin-updater", () => ({ check: newVersion }));
 
 let dir: string;
 beforeEach(() => {
@@ -46,6 +49,25 @@ it("moves the old store once, keeps it, and then opens", async () => {
   open();
   await screen.findByText("The app");
   expect(await core.steps.count()).toBe(3);
+});
+
+it("moves history that an older build cut in the middle of an emoji", async () => {
+  await old.activityEvents.add({
+    _id: "e",
+    stepId: "a",
+    type: "field_changed",
+    field: "title",
+    oldValue: `${"x".repeat(79)}😀 tail`.slice(0, 80) + "…",
+    newValue: "Party 🎉",
+    at: Date.now(),
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  open();
+  await screen.findByText("The app");
+  const [event] = await core.activityEvents.toArray();
+  expect(event.oldValue).toBe(`${"x".repeat(79)}\uFFFD…`);
+  expect(event.newValue).toBe("Party 🎉");
 });
 
 it("opens straight away for a new user", async () => {
@@ -90,4 +112,17 @@ it("does not quietly fall back to old data when the file goes missing", async ()
   fireEvent.click(screen.getByRole("button", { name: "Start from the older copy" }));
   await screen.findByText("The app");
   expect(await core.steps.count()).toBe(1);
+});
+
+it("can still be updated when the data will not open", async () => {
+  await old.steps.add({ ...step("bad", "Broken"), completed: "yes" as unknown as boolean });
+  Object.defineProperty(window, "__TAURI_INTERNALS__", { value: {}, configurable: true });
+  newVersion.mockResolvedValue({ version: "9.9.9" });
+  try {
+    open();
+    fireEvent.click(await screen.findByRole("button", { name: "Check for updates" }));
+    await screen.findByRole("button", { name: "Install 9.9.9 and restart" });
+  } finally {
+    Reflect.deleteProperty(window, "__TAURI_INTERNALS__");
+  }
 });

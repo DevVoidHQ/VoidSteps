@@ -130,20 +130,28 @@ impl Store {
     /// Tables another process changed since the last call. Cheap enough to poll:
     /// SQLite's counter moves only for commits made on other connections.
     pub fn outside_changes(&mut self) -> Result<Vec<String>> {
-        let version = self.read_data_version()?;
-        if version == self.data_version {
+        if self.read_data_version()? == self.data_version {
             return Ok(vec![]);
         }
+        // All from one moment, or a commit in between would be counted as seen
+        // without ever being reported.
+        let moment = self.conn.unchecked_transaction()?;
+        let last_seq = self.read_last_seq()?;
+        let version = self.read_data_version()?;
         let tables = {
-            let mut q = self
-                .conn
-                .prepare_cached("SELECT DISTINCT tbl FROM changes WHERE seq > ?1")?;
+            let mut q = moment.prepare_cached("SELECT DISTINCT tbl FROM changes WHERE seq > ?1")?;
             let rows = q.query_map([self.last_seq], |r| r.get(0))?;
             rows.collect::<rusqlite::Result<Vec<String>>>()?
         };
-        self.last_seq = self.read_last_seq()?;
+        drop(moment);
+        self.last_seq = last_seq;
         self.data_version = version;
         Ok(tables)
+    }
+
+    /// The last change `outside_changes` has reported.
+    pub fn reported_up_to(&self) -> i64 {
+        self.last_seq
     }
 
     /// Run `work` as one transaction: all of it is stored, or none.

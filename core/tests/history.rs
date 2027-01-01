@@ -306,3 +306,75 @@ fn a_file_from_a_newer_build_is_refused_even_while_open() {
     );
     assert_eq!(Store::open(&db.path()).err().unwrap().code(), "newer");
 }
+
+#[test]
+fn an_agents_change_inside_a_group_leaves_everything_possible_to_undo() {
+    let mut db = Db::ready();
+    let id = db.step("A");
+    let before = db.everything();
+    db.call(
+        "updateStep",
+        json!({ "id": id, "title": "A1", "$group": "g" }),
+    );
+    db.actor = Some("Bot".into());
+    db.call("updateStep", json!({ "id": id, "description": "note" }));
+    db.actor = None;
+    db.call(
+        "updateStep",
+        json!({ "id": id, "title": "A2", "$group": "g" }),
+    );
+    for label in ["Edit step", "Bot: Edit step", "Edit step"] {
+        assert_eq!(
+            db.call("undo", json!({})),
+            json!({ "status": "done", "label": label })
+        );
+    }
+    assert_eq!(db.everything(), before);
+}
+
+#[test]
+fn no_change_of_another_process_goes_unreported() {
+    let mut db = Db::ready();
+    let path = db.path();
+    let rounds = 2_000;
+    let writer = std::thread::spawn(move || {
+        let mut other = Store::open(&path).unwrap();
+        for i in 0..rounds {
+            let name = if i % 2 == 0 {
+                "createStep"
+            } else {
+                "createPath"
+            };
+            other
+                .call(name, &object(json!({ "title": "x" })), &Default::default())
+                .unwrap();
+        }
+    });
+    // Each report must name every table changed since the one before it.
+    let sql = db.sql();
+    let mut seen = 0i64;
+    loop {
+        let finished = writer.is_finished();
+        let reported = db.store.outside_changes().unwrap();
+        let upto = db.store.reported_up_to();
+        let mut q = sql
+            .prepare_cached("SELECT DISTINCT tbl FROM changes WHERE seq > ?1 AND seq <= ?2")
+            .unwrap();
+        for table in q
+            .query_map([seen, upto], |r| r.get::<_, String>(0))
+            .unwrap()
+        {
+            let table = table.unwrap();
+            assert!(
+                reported.contains(&table),
+                "{table} changed unreported after {seen}"
+            );
+        }
+        seen = upto;
+        if finished {
+            break;
+        }
+    }
+    assert_eq!(seen, last(&db));
+    writer.join().unwrap();
+}

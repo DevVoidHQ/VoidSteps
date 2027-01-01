@@ -58,6 +58,20 @@ function notify(tables: string[]) {
   if (tables.length) for (const listener of [...listeners]) listener(tables);
 }
 
+/**
+ * Half an emoji, left by text cut in the middle of one, is not valid text and
+ * Rust refuses it. Older builds stored such text, so it is replaced on the way.
+ */
+function wellFormed(args: object): object {
+  const json = JSON.stringify(args);
+  if (!/\\ud[89a-f]/i.test(json)) return args;
+  const fix = (text: string) =>
+    text.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\uD800-\uDFFF]/g, (found) =>
+      found.length === 2 ? found : "\uFFFD"
+    );
+  return JSON.parse(json, (_, value) => (typeof value === "string" ? fix(value) : value));
+}
+
 let last: Promise<unknown> = Promise.resolve();
 
 /**
@@ -67,7 +81,7 @@ let last: Promise<unknown> = Promise.resolve();
 export function call<T = void>(name: string, args: object = {}): Promise<T> {
   const run = async () => {
     try {
-      const { value, changed } = await transport().call(name, args);
+      const { value, changed } = await transport().call(name, wellFormed(args));
       notify(changed);
       return value as T;
     } catch (error) {

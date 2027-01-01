@@ -85,10 +85,10 @@ pub fn run(store: &mut Store, caller: &Caller, args: &Row) -> Result<Value> {
         }
         if let Some(on) = preferences
             .as_ref()
-            .and_then(|p| rules::flag(p, "postponeDeprioritizes"))
+            .and_then(|p| rules::flag(p, rules::POSTPONE))
         {
             let mut fields = Row::new();
-            fields.insert("postponeDeprioritizes".into(), on.into());
+            fields.insert(rules::POSTPONE.into(), on.into());
             rules::save_settings(tx, fields)?;
         }
         // The move is where this file's history starts.
@@ -102,32 +102,50 @@ pub fn run(store: &mut Store, caller: &Caller, args: &Row) -> Result<Value> {
     Ok(report)
 }
 
-/// Empty these tables in the copies made before the move. Erasing data must not
-/// leave it in a file the person has forgotten about.
-pub fn erase_from_backups(database: &Path, tables: &[&str]) -> Result<()> {
+/// Take what was just erased out of the copies made before the move too. Erasing
+/// data must not leave it in a file the person has forgotten about.
+pub fn erase_from_backups(database: &Path, erased: &Value) -> Result<()> {
+    let list = |key: &str| -> Vec<&str> {
+        let all = erased[key].as_array().into_iter().flatten();
+        all.filter_map(Value::as_str).collect()
+    };
+    let (tables, steps) = (list("tables"), list("steps"));
     let Ok(files) = fs::read_dir(backups_dir(database)) else {
         return Ok(());
     };
     for file in files {
         let path = file?.path();
-        if path.extension().is_none_or(|e| e != "json") {
-            fs::remove_file(&path)?;
-            continue;
-        }
-        let Ok(mut backup) = serde_json::from_slice::<Value>(&fs::read(&path)?) else {
-            fs::remove_file(&path)?;
-            continue;
+        let backup = match path.extension() {
+            Some(e) if e == "json" => serde_json::from_slice::<Value>(&fs::read(&path)?).ok(),
+            _ => None,
         };
-        for table in tables {
-            backup["data"][*table] = json!([]);
-        }
-        let empty = backup["data"].as_object().is_some_and(|d| {
-            d.values()
-                .all(|rows| rows.as_array().is_some_and(Vec::is_empty))
+        let mut left = 0;
+        let backup = backup.map(|mut backup| {
+            for (table, rows) in backup["data"].as_object_mut().into_iter().flatten() {
+                let Some(rows) = rows.as_array_mut() else {
+                    continue;
+                };
+                if tables.contains(&table.as_str()) {
+                    rows.clear();
+                }
+                let owner = match table.as_str() {
+                    "steps" => "_id",
+                    t if rules::STEP_CHILDREN.contains(&t) => "stepId",
+                    _ => "",
+                };
+                rows.retain(|r| !r[owner].as_str().is_some_and(|id| steps.contains(&id)));
+                left += rows.len();
+            }
+            backup
         });
-        fs::remove_file(&path)?;
-        if !empty {
-            write_private(&path, backup.to_string().as_bytes())?;
+        match backup {
+            Some(backup) if left > 0 => {
+                // Written beside it and swapped in, so a crash cannot lose it.
+                let partial = path.with_extension("partial");
+                write_private(&partial, backup.to_string().as_bytes())?;
+                fs::rename(&partial, &path)?;
+            }
+            _ => fs::remove_file(&path)?,
         }
     }
     Ok(())

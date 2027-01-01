@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import LoadingScreen from "@/components/LoadingScreen";
+import UpdateControls from "@/components/UpdateControls";
 import { Button } from "@/components/ui/Button";
 import { CoreError } from "@/lib/core";
 import { reportError } from "@/lib/error-store";
@@ -105,6 +106,8 @@ function Stopped({
             </Button>
           )}
         </div>
+        {/* The app is not open, so this is the only way to a version with a fix. */}
+        <UpdateControls />
       </div>
     </main>
   );

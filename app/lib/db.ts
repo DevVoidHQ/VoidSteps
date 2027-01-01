@@ -120,6 +120,8 @@ export interface LocalTimeEntry {
   end: number; // never null - the row exists only after stop
   durationMs: number; // max(0, end - start), client-computed (skew-proof)
   source: "timer" | "manual";
+  /** The agent that stopped the timer. Absent when the person did. */
+  stoppedBy?: string;
   createdAt: number;
   updatedAt: number;
 }

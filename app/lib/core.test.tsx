@@ -4,7 +4,7 @@ import { currentFile, db } from "@/test/core";
 import { CoreProcess } from "../../dev/core-process";
 import { call, CoreError, useRows } from "./core";
 import type { LocalStep } from "./db";
-import { createStep, toggleStepCompletion, updateStep } from "./mutations";
+import { createPath, createStep, toggleStepCompletion, updatePath, updateStep } from "./mutations";
 import { asOneAction, undo } from "./undo";
 
 afterEach(async () => {
@@ -74,4 +74,16 @@ it("takes the whole action back when part of it fails", async () => {
   // Changes after it are on their own again.
   await act(() => updateStep({ id: a._id, title: "A2" }));
   expect(await undo()).toEqual({ status: "done", label: "Edit step" });
+});
+
+it("clears a path's description when the box is left empty", async () => {
+  const path = await createPath({ title: "Home", description: "old text" });
+  // Just what the Paths page sends.
+  await updatePath({ id: path._id, title: "Home", description: undefined });
+  expect((await db.paths.get(path._id))?.description).toBeUndefined();
+});
+
+it("stores what it can of text with half an emoji in it", async () => {
+  const step = await createStep({ title: "Party 🎉".slice(0, 7) });
+  expect(step.title).toBe("Party \uFFFD");
 });
