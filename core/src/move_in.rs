@@ -117,7 +117,9 @@ pub fn erase_from_backups(database: &Path, erased: &Value) -> Result<()> {
         let path = file?.path();
         let backup = match path.extension() {
             Some(e) if e == "json" => serde_json::from_slice::<Value>(&fs::read(&path)?).ok(),
-            _ => None,
+            // Left by a write that never finished.
+            Some(e) if e == "partial" => None,
+            _ => continue,
         };
         let mut left = 0;
         let backup = backup.map(|mut backup| {

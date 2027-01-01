@@ -360,7 +360,7 @@ fn the_open_app_notices_an_agents_change() {
 
 #[test]
 fn works_with_the_app_closed_and_creates_todays_routine_step() {
-    let mut db = with_access("read");
+    let mut db = with_access("write");
     db.call(
         "createRoutine",
         json!({ "title": "Stretch", "frequency": "daily" }),
@@ -372,6 +372,24 @@ fn works_with_the_app_closed_and_creates_todays_routine_step() {
     drop(store);
     let mut agent = Agent::connect(&dir.path().join("voidsteps.db"));
     assert_eq!(titles(&agent.tool("list_steps", json!({}))), ["Stretch"]);
+}
+
+#[test]
+fn a_read_only_agent_changes_nothing_at_all() {
+    let mut db = with_access("read");
+    db.step("A");
+    db.call(
+        "createRoutine",
+        json!({ "title": "Stretch", "frequency": "daily" }),
+    );
+    db.sql()
+        .execute("UPDATE routines SET \"nextOccurrence\" = 1", [])
+        .unwrap();
+    let before = db.everything();
+    let mut agent = Agent::connect(&db.path());
+    assert_eq!(titles(&agent.tool("list_steps", json!({}))), ["A"]);
+    agent.tool("list_paths", json!({}));
+    assert_eq!(db.everything(), before);
 }
 
 #[test]

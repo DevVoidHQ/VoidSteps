@@ -435,7 +435,8 @@ impl Inner {
         }
         let store = self.store.as_mut().ok_or(Error::NotReady)?;
         store.check_version()?;
-        match (store.agent_access()?, needs) {
+        let access = store.agent_access()?;
+        match (access, needs) {
             (Access::Off, _) => {
                 return rule(
                     "Agent access is off. The user can turn it on in VoidSteps, under Settings, Agents.",
@@ -449,7 +450,8 @@ impl Inner {
             _ => {}
         }
         let app = Caller::default();
-        if app.now() - self.housekept > HOUSEKEEPING {
+        // It adds routine steps and stars due ones, so never on a read only connection.
+        if access == Access::Write && app.now() - self.housekept > HOUSEKEEPING {
             store.call("runMaintenance", &Row::new(), &app)?;
             self.housekept = app.now();
         }
@@ -820,11 +822,9 @@ impl Agent {
         Parameters(q): Parameters<StepId>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        self.change_step(&context, &q.id, |store, caller, step| {
-            if status(step) != Status::Open {
-                return rule("That step is finished. Open it again first.");
-            }
-            store.call("startTimer", &object(json!({ "id": q.id })), caller)?;
+        self.change_step(&context, &q.id, |store, caller, _| {
+            let args = json!({ "id": q.id, "onlyIfOpen": true });
+            store.call("startTimer", &object(args), caller)?;
             Ok(())
         })
     }

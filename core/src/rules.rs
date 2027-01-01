@@ -284,6 +284,10 @@ fn end_timer(tx: &mut Tx, step: &Row, end: i64) -> Result<Row> {
 
 pub fn start_timer(tx: &mut Tx, args: &Row) -> Result<Value> {
     let step = find(tx, "steps", need(args, "id")?, "Step")?;
+    let set = |row: &Row, key| flag(row, key) == Some(true);
+    if set(args, "onlyIfOpen") && (set(&step, "completed") || set(&step, "failed")) {
+        return rule("That step is finished. Open it again first.");
+    }
     if int(&step, "timerStartedAt").is_none() {
         // Timers run side by side: starting one never stops another.
         let patch = row(json!({ "timerStartedAt": tx.now, "updatedAt": tx.now }));
