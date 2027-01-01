@@ -59,10 +59,16 @@ test("an agent can do nothing until allowed, and only what is allowed", async ({
   await expect(page.getByRole("combobox")).toContainText("Off");
   const agent = await Agent.connect(await dataFolder(page));
   expect(await agent.tool("list_steps")).toContain("access is off");
+  const copy = page.getByRole("button", { name: "Copy", exact: true });
   await allow(page, "Read only");
   expect(await agent.tool("list_steps")).toContain('"matched":0');
   expect(await agent.tool("add_step", { title: "No" })).toContain("can only read");
-  await allow(page, "Read and change");
+  const top = async () => Math.round((await copy.boundingBox())!.y);
+  const settled = await top();
+  await page.getByRole("combobox").click();
+  await page.getByRole("option", { name: "Read and change" }).click();
+  await expect(page.getByText(/They can't delete anything/)).toBeVisible();
+  expect(await top()).toBe(settled);
   expect(await agent.tool("add_step", { title: "Yes" })).toContain('"title":"Yes"');
   await allow(page, "Off");
   expect(await agent.tool("list_steps")).toContain("access is off");

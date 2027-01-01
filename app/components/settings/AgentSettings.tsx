@@ -84,7 +84,8 @@ export default function AgentSettings() {
             onValueChange={(next) => void choose(next)}
             options={OPTIONS}
           />
-          <p className="type-body text-muted-foreground">{MEANING[access]}</p>
+          {/* Room for the longest one, so choosing does not move what is below. */}
+          <p className="type-body min-h-11 text-muted-foreground">{MEANING[access]}</p>
         </div>
 
         <div className="space-y-1.5">
