@@ -24,6 +24,8 @@ tauri = { version = "2", features = [] }
 tauri-plugin-opener = "2"
 # Remembers window size and position between launches.
 tauri-plugin-window-state = "2"
+# The database, every rule that changes it, and the agent command.
+voidsteps-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
