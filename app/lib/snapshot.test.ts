@@ -11,7 +11,7 @@ import {
   SNAPSHOT_TABLES,
   type SnapshotData,
 } from "./snapshot";
-import { db } from "./db";
+import { db } from "@/test/core";
 
 const emptyData = () =>
   Object.fromEntries(SNAPSHOT_TABLES.map((t) => [t, []])) as unknown as SnapshotData;
@@ -313,8 +313,9 @@ describe("restore validation and rollback", () => {
         },
       })
     );
-    vi.spyOn(db.notes, "bulkAdd").mockRejectedValueOnce(new Error("Quota exceeded"));
-    await expect(restoreSnapshot(snapshot)).rejects.toThrow("Quota exceeded");
+    await db.notes.break();
+    await expect(restoreSnapshot(snapshot)).rejects.toThrow("Storage failed");
+    await db.notes.mend();
     expect(await db.paths.get("old")).toBeDefined();
     expect(await db.notes.count()).toBe(0);
   });

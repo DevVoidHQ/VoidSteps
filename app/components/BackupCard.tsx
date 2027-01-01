@@ -69,7 +69,7 @@ export default function BackupCard() {
     setRestoring(true);
     try {
       const counts = await restoreSnapshot(pending);
-      // Every page reads Dexie through live queries, so the UI catches up on its own.
+      // Every page reads through live queries, so the UI catches up on its own.
       toast.success(`Restored ${totalRows(counts)} items`);
       setPending(null);
     } catch (e) {

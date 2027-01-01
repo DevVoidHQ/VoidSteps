@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
-import { db } from "./db";
+import { db } from "@/test/core";
 import { useCreateStep, useDeleteStep, useAddTimeEntry } from "./local-mutations";
 import { wipeData, WIPE_ENTITIES, getHistoryCounts } from "./wipe-data";
 
@@ -23,10 +23,12 @@ it("a full wipe clears orphan history and reports it even with no steps", async 
   expect(await getHistoryCounts()).toEqual({ timeEntries: 0, activityEvents: 0 });
 });
 it("rolls back primary deletes if history cleanup fails", async () => {
-  const { result } = renderHook(() => useCreateStep());
-  const step = await result.current({ title: "Keep me" });
-  vi.spyOn(db.timeEntries, "clear").mockRejectedValueOnce(new Error("Storage failed"));
+  const { result } = renderHook(() => ({ create: useCreateStep(), add: useAddTimeEntry() }));
+  const step = await result.current.create({ title: "Keep me" });
+  await result.current.add({ stepId: step._id, start: 1000, end: 61000 });
+  await db.timeEntries.break();
   await expect(wipeData(["steps"])).rejects.toThrow("Storage failed");
+  await db.timeEntries.mend();
   expect(await db.steps.get(step._id)).toBeDefined();
 });
 it("a path cascade preserves unrelated retained history", async () => {

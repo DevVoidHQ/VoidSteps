@@ -10,13 +10,11 @@ import {
   FONT_SCALE_PX,
   getDueDatesMode,
   getFontScale,
-  getPostponeDeprioritizes,
   getPrioritizeDefault,
   getShowStepDates,
   resetGeneralPreferences,
   setDueDatesMode,
   setFontScale,
-  setPostponeDeprioritizes,
   setPrioritizeDefault,
   setShowStepDates,
   type DeferDatesMode,
@@ -32,15 +30,18 @@ import {
   ZOOM_LEVELS,
   zoomSupported,
 } from "@/lib/zoom";
+import { useData } from "@/contexts/DataContext";
+import { useToast } from "@/contexts/ToastContext";
+import { reportError } from "@/lib/error-store";
+import { setPostponeDeprioritizes } from "@/lib/mutations";
 import { Minus, Plus, RotateCcw } from "lucide-react";
 import { useState } from "react";
 
 export default function GeneralSettings() {
   const [dueMode, setDueMode] = useState<DeferDatesMode>(getDueDatesMode());
   const [prioritizeDefault, setPrioritizeDefaultState] = useState(getPrioritizeDefault());
-  const [postponeDeprioritizes, setPostponeDeprioritizesState] = useState(
-    getPostponeDeprioritizes()
-  );
+  const postponeDeprioritizes = useData().userSettings?.postponeDeprioritizes ?? true;
+  const toast = useToast();
   const [showStepDates, setShowStepDatesState] = useState(getShowStepDates());
   const [fontScale, setFontScaleState] = useState<FontScale>(getFontScale());
   const [zoom, setZoomState] = useState<number>(getZoom());
@@ -50,11 +51,19 @@ export default function GeneralSettings() {
     { value: "edit", label: "Edit only" },
     { value: "both", label: "Create & edit" },
   ];
+  const savePostpone = async (on: boolean) => {
+    try {
+      await setPostponeDeprioritizes(on);
+    } catch (e) {
+      reportError("mutation", e, { action: "setPostponeDeprioritizes" });
+      toast.error("Failed to save the setting");
+    }
+  };
   const handleResetGeneral = () => {
     resetGeneralPreferences();
+    void savePostpone(true);
     setDueMode(getDueDatesMode());
     setPrioritizeDefaultState(getPrioritizeDefault());
-    setPostponeDeprioritizesState(getPostponeDeprioritizes());
     setShowStepDatesState(getShowStepDates());
     setFontScaleState(getFontScale());
     setZoomState(resetZoom());
@@ -167,10 +176,7 @@ export default function GeneralSettings() {
           <Toggle
             size="sm"
             checked={postponeDeprioritizes}
-            onChange={(e) => {
-              setPostponeDeprioritizesState(e.target.checked);
-              setPostponeDeprioritizes(e.target.checked);
-            }}
+            onChange={(e) => void savePostpone(e.target.checked)}
             label="Postponing a step removes it from today"
             description="Moving a step's due date past today also takes it off today's list. On by default."
           />

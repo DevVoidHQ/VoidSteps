@@ -19,7 +19,7 @@ import type {
   LocalTimeEntry,
   LocalUserSettings,
 } from "./db";
-import { db } from "./db";
+import { call } from "./core";
 import { validateSnapshotRows } from "./snapshot-validation";
 
 export const SNAPSHOT_FORMAT = "voidsteps-snapshot";
@@ -137,109 +137,18 @@ function validateSnapshot(parsed: unknown): Snapshot {
 }
 
 /** Read the whole local database into a snapshot envelope. */
-export async function buildSnapshot(source = "manual export"): Promise<Snapshot> {
-  return db.transaction(
-    "r",
-    SNAPSHOT_TABLES.map((name) => db.table(name)),
-    async () => {
-      const [
-        steps,
-        paths,
-        routines,
-        reminders,
-        notebooks,
-        notes,
-        userSettings,
-        timeEntries,
-        activityEvents,
-      ] = await Promise.all([
-        db.steps.toArray(),
-        db.paths.toArray(),
-        db.routines.toArray(),
-        db.reminders.toArray(),
-        db.notebooks.toArray(),
-        db.notes.toArray(),
-        db.userSettings.toArray(),
-        db.timeEntries.toArray(),
-        db.activityEvents.toArray(),
-      ]);
-
-      return {
-        format: SNAPSHOT_FORMAT,
-        version: SNAPSHOT_VERSION,
-        createdAt: Date.now(),
-        source,
-        data: {
-          steps,
-          paths,
-          routines,
-          reminders,
-          notebooks,
-          notes,
-          userSettings,
-          timeEntries,
-          activityEvents,
-        },
-      };
-    }
-  );
-}
+export const buildSnapshot = (source = "manual export") =>
+  call<Snapshot>("exportSnapshot", { source });
 
 /**
  * Replace the local database with a snapshot.
  *
- * Destructive and total: every table in SNAPSHOT_TABLES is cleared first, so a
- * restore leaves exactly what the file holds rather than a merge whose result
- * depends on what was already there. One transaction, so a failure part-way
- * leaves the original data untouched.
+ * Destructive and total: a restore leaves exactly what the file holds rather than
+ * a merge whose result depends on what was already there. The core checks the
+ * file again and stores all of it or nothing.
  */
-export async function restoreSnapshot(snapshot: Snapshot): Promise<SnapshotCounts> {
-  // Validate again at the destructive boundary, including programmatic callers.
-  const { data } = validateSnapshot(snapshot);
-
-  await db.transaction(
-    "rw",
-    [
-      db.steps,
-      db.paths,
-      db.routines,
-      db.reminders,
-      db.notebooks,
-      db.notes,
-      db.userSettings,
-      db.timeEntries,
-      db.activityEvents,
-      db.undoLog,
-    ],
-    async () => {
-      // Undo history describes the data being replaced, so it goes too.
-      await db.undoLog.clear();
-      // Written out per table rather than looped: Dexie's bulkAdd overloads
-      // don't resolve across a union of differently-typed tables.
-      await db.steps.clear();
-      await db.paths.clear();
-      await db.routines.clear();
-      await db.reminders.clear();
-      await db.notebooks.clear();
-      await db.notes.clear();
-      await db.userSettings.clear();
-      await db.timeEntries.clear();
-      await db.activityEvents.clear();
-
-      if (data.steps.length) await db.steps.bulkAdd(data.steps);
-      if (data.paths.length) await db.paths.bulkAdd(data.paths);
-      if (data.routines.length) await db.routines.bulkAdd(data.routines);
-      if (data.reminders.length) await db.reminders.bulkAdd(data.reminders);
-      if (data.notebooks.length) await db.notebooks.bulkAdd(data.notebooks);
-      if (data.notes.length) await db.notes.bulkAdd(data.notes);
-      if (data.userSettings.length) await db.userSettings.bulkAdd(data.userSettings);
-      if (data.timeEntries.length) await db.timeEntries.bulkAdd(data.timeEntries);
-      if (data.activityEvents.length) await db.activityEvents.bulkAdd(data.activityEvents);
-    }
-  );
-
-  return countRows(data);
-}
+export const restoreSnapshot = (snapshot: Snapshot) =>
+  call<SnapshotCounts>("restoreSnapshot", { snapshot });
 
 /** Filename for a downloaded snapshot: stable prefix, sortable date. */
 export function snapshotFilename(at = Date.now()): string {

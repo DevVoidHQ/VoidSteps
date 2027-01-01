@@ -1,10 +1,9 @@
-import { getLogicalDayStart, type DayBoundaryOpts } from "./calculate-next-occurrence";
 import { parseDateInput } from "./date-utils";
 import { parseDateToken } from "./quick-capture";
 
 /**
  * Postponing a step moves its due date forward. It leaves the start date and
- * the timer alone. The priority star is not touched here either: `updateStep`
+ * the timer alone. The priority star is not touched here either: the core
  * drops it for any due date moved past today, when that setting is on.
  *
  * Targets deliberately reuse the `@token` vocabulary from quick capture rather
@@ -43,13 +42,4 @@ export function describePostponeDate(dueDate: number): string {
     day: "numeric",
     month: "short",
   });
-}
-
-/**
- * Whether a due date falls on a later day than today, by the same logical day
- * (end-of-day turnover included) that Today uses. Compares day starts rather
- * than adding 24h, so a DST change cannot shift the boundary.
- */
-export function isAfterToday(dueDate: number, now: number, opts?: DayBoundaryOpts): boolean {
-  return getLogicalDayStart(dueDate, opts) > getLogicalDayStart(now, opts);
 }

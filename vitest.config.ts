@@ -12,6 +12,7 @@ export default mergeConfig(
         include: ["app/**/*.{ts,tsx}"],
         exclude: ["app/**/*.test.{ts,tsx}", "app/test/**", "app/types/**"],
       },
+      globalSetup: ["./app/test/build-core.ts"],
       setupFiles: ["./app/test/setup.ts"],
     },
   })

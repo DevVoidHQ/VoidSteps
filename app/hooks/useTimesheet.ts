@@ -1,5 +1,4 @@
-import { useLiveQuery } from "dexie-react-hooks";
-import { db } from "@/lib/db";
+import { useCoreQuery } from "@/lib/core";
 import type { LocalTimeEntry, LocalActivityEvent } from "@/lib/db";
 import { DAY_MS } from "@/lib/timesheet-utils";
 
@@ -8,33 +7,18 @@ export function useStepTimesheet(stepId: string | null): {
   entries: LocalTimeEntry[] | undefined;
   events: LocalActivityEvent[] | undefined;
 } {
-  const entries = useLiveQuery(
-    () =>
-      stepId
-        ? db.timeEntries.where("stepId").equals(stepId).toArray()
-        : Promise.resolve([] as LocalTimeEntry[]),
-    [stepId]
-  );
-  const events = useLiveQuery(
-    () =>
-      stepId
-        ? db.activityEvents.where("stepId").equals(stepId).toArray()
-        : Promise.resolve([] as LocalActivityEvent[]),
-    [stepId]
-  );
-  return { entries, events };
+  const ask = stepId ? "rowsOfStep" : null;
+  const entries = useCoreQuery<LocalTimeEntry[]>(ask, { table: "timeEntries", stepId }, [
+    "timeEntries",
+  ]);
+  const events = useCoreQuery<LocalActivityEvent[]>(ask, { table: "activityEvents", stepId }, [
+    "activityEvents",
+  ]);
+  return stepId ? { entries, events } : { entries: [], events: [] };
 }
 
 /** Live time entries overlapping the day starting at `dayStart` (local
  * midnight). Midnight-spanning sessions are included and clipped at render. */
 export function useDayTimeEntries(dayStart: number): LocalTimeEntry[] | undefined {
-  return useLiveQuery(
-    () =>
-      db.timeEntries
-        .where("start")
-        .below(dayStart + DAY_MS)
-        .filter((e) => e.end > dayStart)
-        .toArray(),
-    [dayStart]
-  );
+  return useCoreQuery("entriesBetween", { from: dayStart, to: dayStart + DAY_MS }, ["timeEntries"]);
 }

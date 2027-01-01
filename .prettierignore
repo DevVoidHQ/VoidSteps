@@ -8,6 +8,9 @@ public
 # with a .js extension that Prettier tries, and fails, to parse.
 desktop/target
 desktop/gen
+core/target
+# Generated, one case per line.
+core/tests/recurrence-cases.json
 
 # Generated browser test reports
 test-results

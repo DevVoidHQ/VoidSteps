@@ -5,6 +5,7 @@ import NotesExportCard from "@/components/NotesExportCard";
 import BackupCard from "@/components/BackupCard";
 import DataSettings from "@/components/DataSettings";
 import FocusSettings from "@/components/FocusSettings";
+import AgentSettings from "@/components/settings/AgentSettings";
 import FeedbackSettings from "@/components/settings/FeedbackSettings";
 import GeneralSettings from "@/components/settings/GeneralSettings";
 import KeybindSettings from "@/components/settings/KeybindSettings";
@@ -72,7 +73,7 @@ const hslToHex = (hsl: string): string => {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 };
 
-const SETTINGS_TABS = ["theme", "general", "focus", "keybinds", "data", "feedback"];
+const SETTINGS_TABS = ["theme", "general", "focus", "keybinds", "agents", "data", "feedback"];
 
 export default function Settings() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -235,6 +236,7 @@ export default function Settings() {
           <TabsTrigger value="general">General</TabsTrigger>
           <TabsTrigger value="focus">Focus</TabsTrigger>
           <TabsTrigger value="keybinds">Keybinds</TabsTrigger>
+          <TabsTrigger value="agents">Agents</TabsTrigger>
           <TabsTrigger value="data">Data</TabsTrigger>
           <TabsTrigger value="feedback">Feedback</TabsTrigger>
         </TabsList>
@@ -260,6 +262,10 @@ export default function Settings() {
             <KeybindSettings />
             <KeyReference />
           </div>
+        </TabsContent>
+
+        <TabsContent value="agents">
+          <AgentSettings />
         </TabsContent>
 
         <TabsContent value="data">

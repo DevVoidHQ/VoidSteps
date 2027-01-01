@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { useLiveQuery } from "dexie-react-hooks";
 import { Download, Trash2 } from "lucide-react";
-import { db } from "@/lib/db";
+import { useCoreQuery } from "@/lib/core";
 import { exportNotesZip } from "@/lib/notes-export";
 import { wipeData } from "@/lib/wipe-data";
 import { reportError } from "@/lib/error-store";
@@ -17,10 +16,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
  */
 export default function NotesExportCard() {
   const toast = useToast();
-  const counts = useLiveQuery(async () => ({
-    notes: await db.notes.count(),
-    notebooks: await db.notebooks.count(),
-  }));
+  const counts = useCoreQuery<{ notes: number; notebooks: number }>("counts", {}, [
+    "notes",
+    "notebooks",
+  ]);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 

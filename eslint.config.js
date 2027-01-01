@@ -26,7 +26,15 @@ const noDashRule = {
 
 export default tseslint.config(
   {
-    ignores: ["dist", "node_modules", "desktop", "coverage", "test-results", "playwright-report"],
+    ignores: [
+      "dist",
+      "node_modules",
+      "desktop",
+      "core",
+      "coverage",
+      "test-results",
+      "playwright-report",
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -38,6 +46,11 @@ export default tseslint.config(
       globals: globals.node,
       sourceType: "commonjs",
     },
+  },
+  {
+    // Runs in the page, beside the browser build.
+    files: ["dev/browser-core.js"],
+    languageOptions: { globals: globals.browser },
   },
   {
     files: ["app/**/*.{ts,tsx}"],

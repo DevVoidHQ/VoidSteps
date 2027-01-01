@@ -1,4 +1,3 @@
-import { useLiveQuery } from "dexie-react-hooks";
 import { Button } from "@/components/ui/Button";
 import { Card, CardContent } from "@/components/ui/Card";
 import {
@@ -12,14 +11,14 @@ import {
 import { Input } from "@/components/ui/Input";
 import { Toggle } from "@/components/ui/Toggle";
 import { useToast } from "@/contexts/ToastContext";
+import { useCoreQuery } from "@/lib/core";
 import { reportError } from "@/lib/error-store";
 import {
-  getDataCounts,
-  getHistoryCounts,
-  getPathCascadeImpact,
   WIPE_ENTITIES,
   WIPE_ENTITY_LABELS,
+  COUNTED_TABLES,
   wipeData,
+  type DataCounts,
   type WipeEntity,
 } from "@/lib/wipe-data";
 import { AlertTriangle, Trash2 } from "lucide-react";
@@ -28,27 +27,22 @@ import { useState } from "react";
 // An action the user can trigger from the danger zone.
 type WipeAction = { kind: "type"; entity: WipeEntity } | { kind: "todos" } | { kind: "full" };
 
-type Counts = Record<WipeEntity, number>;
-
-const ZERO: Counts = {
+const ZERO: DataCounts = {
   steps: 0,
   paths: 0,
   routines: 0,
   reminders: 0,
   notebooks: 0,
   notes: 0,
+  timeEntries: 0,
+  activityEvents: 0,
+  stepsInPaths: 0,
 };
 
 export default function DataSettings() {
   const toast = useToast();
-  const summary = useLiveQuery(
-    () => Promise.all([getDataCounts(), getPathCascadeImpact(), getHistoryCounts()]),
-    []
-  );
-  const counts = summary?.[0] ?? ZERO;
-  const cascadeImpact = summary?.[1] ?? { steps: 0 };
-  const history = summary?.[2] ?? { timeEntries: 0, activityEvents: 0 };
-  const historyCount = history.timeEntries + history.activityEvents;
+  const counts = useCoreQuery<DataCounts>("counts", {}, COUNTED_TABLES) ?? ZERO;
+  const historyCount = counts.timeEntries + counts.activityEvents;
   const [action, setAction] = useState<WipeAction | null>(null);
   const [cascade, setCascade] = useState(false);
   const [confirmText, setConfirmText] = useState("");
@@ -118,7 +112,7 @@ export default function DataSettings() {
     if (e === "notebooks")
       return `${base} and all ${counts.notes} note${counts.notes === 1 ? "" : "s"} inside them.`;
     if (e === "paths" && cascade)
-      return `${base}, plus ${cascadeImpact.steps} step${cascadeImpact.steps === 1 ? "" : "s"} inside them.`;
+      return `${base}, plus ${counts.stepsInPaths} step${counts.stepsInPaths === 1 ? "" : "s"} inside them.`;
     return `${base}${e === "steps" ? `, plus ${historyCount} history records` : ""}.`;
   })();
 

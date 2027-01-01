@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from "fflate";
-import { db, type LocalNote, type LocalNotebook, type LocalPath } from "./db";
+import { call } from "./core";
+import type { LocalNote, LocalNotebook, LocalPath } from "./db";
 
 /**
  * Notes leave the app as Markdown: a zip with one folder per notebook and one
@@ -97,9 +98,9 @@ export function zipFiles(files: ExportFile[]): Uint8Array {
  */
 export async function exportNotesZip(): Promise<{ data: Uint8Array; count: number }> {
   const [notebooks, notes, paths] = await Promise.all([
-    db.notebooks.toArray(),
-    db.notes.toArray(),
-    db.paths.toArray(),
+    call<LocalNotebook[]>("rows", { table: "notebooks" }),
+    call<LocalNote[]>("rows", { table: "notes" }),
+    call<LocalPath[]>("rows", { table: "paths" }),
   ]);
   const { BlockNoteEditor } = await import("@blocknote/core");
   const editor = BlockNoteEditor.create();

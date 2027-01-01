@@ -1,8 +1,13 @@
 import { getLogicalDayStart } from "@/lib/calculate-next-occurrence";
-import type { LocalPath, LocalRoutine, LocalStep, LocalUserSettings } from "@/lib/db";
-import { db } from "@/lib/db";
+import { useRows } from "@/lib/core";
+import type {
+  LocalPath,
+  LocalReminder,
+  LocalRoutine,
+  LocalStep,
+  LocalUserSettings,
+} from "@/lib/db";
 import type { Path, Reminder, Routine, Step } from "@/types";
-import { useLiveQuery } from "dexie-react-hooks";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 interface DataContextType {
@@ -67,17 +72,12 @@ function enrichRoutineWithPath(routine: LocalRoutine, pathsMap: Map<string, Loca
 }
 
 export const DataProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // Read all non-deleted data from IndexedDB reactively
-  const localSteps = useLiveQuery(() => db.steps.toArray(), []);
-
-  const localPaths = useLiveQuery(() => db.paths.toArray(), []);
-
-  const localRoutines = useLiveQuery(() => db.routines.toArray(), []);
-
-  const localReminders = useLiveQuery(() => db.reminders.toArray(), []);
-
-  // Read user settings (single-user app, take first)
-  const userSettings = useLiveQuery(() => db.userSettings.toCollection().first(), []);
+  const localSteps = useRows<LocalStep>("steps");
+  const localPaths = useRows<LocalPath>("paths");
+  const localRoutines = useRows<LocalRoutine>("routines");
+  const localReminders = useRows<LocalReminder>("reminders");
+  // One user, so at most one row.
+  const userSettings = useRows<LocalUserSettings>("userSettings")?.[0];
 
   // Build paths map for enrichment
   const pathsMap = useMemo(() => {
