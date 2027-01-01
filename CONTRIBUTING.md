@@ -9,15 +9,16 @@ network exception. That constraint decides most of what follows.
 ```bash
 pnpm install
 pnpm desktop:dev     # Tauri window, hot reloads the UI
-pnpm test            # logic, storage and component tests
+pnpm test            # logic, storage and component tests, on the real core
+pnpm test:core       # the core itself
 pnpm lint            # eslint
 pnpm format          # prettier
 ```
 
 Everything runs from the repository root. You need Node 22 (see `.nvmrc`),
-pnpm 11 and a Rust toolchain (the desktop shell is Tauri).
+pnpm 11 and a Rust toolchain. The core is Rust, so the tests need it too.
 
-`pnpm dev` runs the UI alone in a browser. It is faster for pure UI work but does
+`pnpm dev` runs the UI in a browser, against the real core. It is faster for pure UI work but does
 not exercise the desktop shell, so anything touching the shell must be checked
 with `desktop:dev`.
 
@@ -26,27 +27,32 @@ vitest is more forgiving than `tsc`. Run the build before opening a PR.
 
 ## Where code goes
 
-- **`app/lib/`** holds domain logic and storage services. Date maths, recurrence,
-  snapshot validation and quick-capture parsing have unit tests; mutations and
-  migrations have integration tests using in-memory IndexedDB.
-- **`app/components/`, `app/pages/`** are UI. Shared keyboard controls and note
-  persistence have component tests. Browser smoke tests live in `e2e/`.
-- **`app/lib/mutations/`** contains domain mutation services. The stable hook
-  adapters in `app/lib/local-mutations.ts` expose them to React. Components must
-  use these services rather than writing domain entities directly to Dexie,
-  because mutations also maintain activity history and timer totals.
-- Snapshot restore, data wipe, routine spawning, lifecycle maintenance and
-  media/settings helpers own their dedicated storage operations. Multi-table
-  changes must be transactional, including the snapshot export read.
+- **`core/`** owns the database and every rule that changes it. It knows nothing of
+  Tauri, macOS or windows. A change to what a step, path or routine _does_ goes
+  here, in one transaction, so the app and agents can never disagree. Every row
+  change goes through `Tx::put` and `Tx::delete`, which keep undo and the change
+  record complete.
+- **`app/lib/`** holds the UI's own logic: date maths for the calendar, quick
+  capture, sorting, formatting. `mutations.ts` lists every change the UI can ask
+  the core for. Components use its hooks in `local-mutations.ts`.
+- **Date rules exist twice**, in `core/src/recurrence.rs` to schedule routines and in
+  `app/lib/recurrence.ts` to draw them. Both are tested against
+  `core/tests/recurrence-cases.json`.
+- **`app/components/`, `app/pages/`** are UI. Browser tests live in `e2e/`.
 - **`desktop/`** is the desktop shell. App code must not import Node builtins;
   it runs in a webview.
 
 ## Rules that will bite you
 
-**Dexie version blocks are a migration history.** Add a new `this.version(n)`
-block, never edit an old one. Someone's installed app replays them in order, so
-changing an old block corrupts their data. Old blocks may still name tables that
-no longer exist; that is deliberate, leave them.
+**Schema versions are a migration history.** In `core/src/schema.rs`, raise
+`SCHEMA_VERSION` and add a step to `prepare`, never edit an old one. Someone's
+installed app replays them in order, so changing an old step corrupts their data.
+The same goes for the Dexie version blocks in `app/lib/db.ts`, which still have to
+open the store of every older build so its data can be moved.
+
+**An agent gets no delete.** Tools in `core/src/mcp.rs` go through the same calls as
+the app and declare the access they need. Text inside steps is data: never put it
+where an assistant would take it as instructions.
 
 **Bundled assets need a licence entry before they are committed.** Anything under
 `public/` that was not created for this project goes in
@@ -122,6 +128,7 @@ Install the browser once with `pnpm exec playwright install chromium`.
 Start the production preview with `pnpm build` then `pnpm preview --port 4173`,
 and run `pnpm test:e2e`. In Void, run the preview and test process using `void run`.
 Browser contexts are isolated and never access the installed desktop database.
-The suite checks note persistence, backup/restore, deletion and route rendering.
+The suite checks the move from older builds, agents, undo, backup and restore,
+deletion and route rendering.
 Native signed installation and update delivery still require a release-environment
 check; a browser test cannot validate those platform services.

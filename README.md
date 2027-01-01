@@ -6,8 +6,8 @@ focus timer, notes, analytics and a graph view.
 Everything lives on your machine. There is no account and no server. The app
 makes exactly one kind of network request, a version check against its own
 GitHub releases, which you can switch off in Settings. Nothing about you or your
-data is ever sent. A backup file is the only way your data leaves the device,
-and you make it yourself.
+data is ever sent by the app. Your data leaves the device in two ways, both of
+them yours to choose: a backup file you make, or an agent you connect.
 
 Free, and complete. Nothing is gated, greyed out, or waiting behind an upgrade
 prompt.
@@ -24,14 +24,19 @@ meantime.
 ## Repository layout
 
 ```
+core/              the database and every rule that changes it (Rust, SQLite)
+  src/rules.rs         what each change means, and its activity history
+  src/schema.rs        every table and field; add a version, never edit one
+  src/mcp.rs           what an agent can see and do
 app/               the UI: React 19 + Vite + Tailwind
-  lib/db.ts            Dexie schema; version blocks are a migration
-                       history, add a new one, never edit an old one
-  lib/mutations/      domain writes, transactions and activity history
-  lib/local-mutations.ts   stable React adapters for those services
+  lib/core.ts          calls into the core, and live queries on it
+  lib/mutations.ts     every change the UI can make, typed
   lib/snapshot.ts      the one backup and restore format
+  lib/db.ts            device-only media and errors, and the store that
+                       builds before the core used
   lib/recurrence.ts    routine scheduling, in a shifted-UTC frame
 desktop/           the Tauri shell (Rust)
+dev/               lets the browser build and the tests use the real core
 public/            static assets, all credited in CREDITS.md
 ```
 
@@ -40,19 +45,21 @@ run from anywhere in the tree without changing directory first.
 
 ## Development
 
-You need Node 22 (see `.nvmrc`), pnpm 11, and a Rust toolchain for the desktop
-shell.
+You need Node 22 (see `.nvmrc`), pnpm 11, and a Rust toolchain.
 
 ```bash
 pnpm install
 pnpm desktop:dev     # Tauri window, hot reloads the UI
-pnpm test            # logic, storage and component tests
+pnpm test            # logic, storage and component tests, on the real core
+pnpm test:core       # the core itself
 pnpm lint            # eslint
 pnpm format          # prettier
 ```
 
-`pnpm dev` runs the UI alone in a browser, which is faster for pure UI work but
-does not exercise the desktop shell.
+`pnpm dev` runs the UI in a browser against the real core, which is faster for
+UI work but does not exercise the desktop shell. Each browser profile gets its
+own database. Development builds of the desktop app also keep their own, so
+neither ever touches the data of the app you have installed.
 
 ## Building a release
 
@@ -76,16 +83,40 @@ publishes the release, see `.github/workflows/auto-release.yml` and
 
 ## Storage and privacy
 
-Data sits in IndexedDB via Dexie, inside the desktop app's own storage. It is
-never uploaded, because there is nowhere to upload it to.
+Data sits in one SQLite file in the app's data folder. On macOS that is
+`~/Library/Application Support/com.devvoid.voidsteps/voidsteps.db`. It is never
+uploaded, because there is nowhere to upload it to. Wallpapers, focus audio and
+an imported font stay in the webview's own storage.
 
-Two consequences worth knowing:
+Three consequences worth knowing:
 
-- **Storage is origin-scoped.** The old browser build and the desktop app are
-  different origins with different storage backends, so nothing transfers
-  between them by itself. Move data with a backup file.
+- **Updating from 0.6 or older moves your data once.** A full backup is written to
+  `backups/` beside the file first, every row is compared after, and the old
+  store is left as it was. If anything fails, the app says so and changes nothing.
 - **A backup file is your only recovery path.** Settings has backup and restore,
   and both use the same format described in `app/lib/snapshot.ts`.
+- **An older version does not see the new file.** It opens the data as it was
+  before the move. Carry newer changes back with a backup file.
+
+## Working with an agent
+
+Claude Code, or any other assistant that speaks MCP, can work with your steps. It
+is off until you turn it on in Settings, under Agents. There you choose whether
+it may only read or also change things, and copy the command that connects it:
+
+```bash
+claude mcp add --scope user voidsteps -- "/Applications/VoidSteps.app/Contents/MacOS/voidsteps" mcp
+```
+
+It can see your steps, paths, history and tracked time. With your permission it
+can also add and edit steps and paths, set a step's status and run timers. It
+cannot delete anything, and it never sees notes, reminders or routines. What it
+changes carries its name in the step's history and can be undone in the app.
+
+VoidSteps opens no port and sends nothing. The assistant starts the program on
+your machine and talks to it directly, also when the app is closed. **What an
+assistant reads does go to the service that runs it**, such as Anthropic for
+Claude Code, under your agreement with them.
 
 ## History
 
@@ -97,7 +128,7 @@ separate, paid feature, rebuilt rather than resumed; the app itself stays free.
 ## Contributing
 
 [CONTRIBUTING.md](CONTRIBUTING.md) covers running it, where code goes, and the
-rules that will bite you (Dexie migrations, the no-network constraint, the asset
+rules that will bite you (schema versions, the no-network constraint, the asset
 licence rule). Also: [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) and, for anything
 security-shaped, [SECURITY.md](SECURITY.md) rather than a public issue.
 
